@@ -188,7 +188,9 @@ const QA='ABCDEFGHJKMNPQRSTUVWXYZ23456789',qNorm=s=>String(s||'').toUpperCase().
 const qGen=()=>{let s='';const b=cr.randomBytes(12);for(let i=0;i<12;i++)s+=QA[b[i]%QA.length];return s};
 /* ===== v14: Google, Brankas, Kuis, Turnamen, Jadwal Event ===== */
 const X14=()=>{const c=db.x14||(db.x14={});
- if(!c.g)c.g={on:0,cid:process.env.GOOGLE_CLIENT_ID||''};
+ const GDEF=process.env.GOOGLE_CLIENT_ID||'599142068877-cp9nucnn4q34t650maq9sskm0b946grv.apps.googleusercontent.com';
+ if(!c.g)c.g={on:1,cid:GDEF};
+ if(!c.g.cid&&c.g.on!==0)c.g.cid=GDEF;
  if(!c.v)c.v={on:1,max:5000000,pen:10,t:[{d:7,p:1},{d:30,p:5},{d:90,p:18}]};
  if(!c.q)c.q={on:1,n:5,r:500,b:1000,bank:[]};
  if(!c.t)c.t={on:1,p:[20000,10000,5000],paid:'',last:null};

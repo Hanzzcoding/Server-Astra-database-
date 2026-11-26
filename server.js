@@ -158,7 +158,7 @@ const nc=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''),fmt=s=>(nc(s).m
 const seen={};
 const isOn=id=>seen[id]&&Date.now()-seen[id]<120000||[...clients].some(c=>c.u.id===id);
 
-const pub=u=>({id:u.id,name:u.name,avatar:u.avatar,status:u.status,role:isRoot(u)?'root':isAdm(u)?'owner':RL.includes(planOf(u))?planOf(u):'free',av:u.avatar?(u.avt||1):0});
+const pub=u=>({id:u.id,name:u.name,avatar:u.avatar,status:u.status,role:isRoot(u)?'root':isAdm(u)?'owner':RL.includes(planOf(u))?planOf(u):'free',av:u.avatar?(u.avt||1):0,...(u.cs&&u.cs.eq&&csView(u)?{cs:csView(u)}:{})});
 /* ===== KEAMANAN AKUN: passkey (WebAuthn), kode/QR masuk, 2FA TOTP, perangkat ===== */
 const s256=x=>cr.createHash('sha256').update(x).digest(),b64u=b=>Buffer.from(b).toString('base64url'),unb64u=s=>Buffer.from(String(s||''),'base64url');
 const cborDec=buf=>{let o=0;const rd=()=>{const ib=buf[o++],mt=ib>>5,ai=ib&31;let n;if(ai<24)n=ai;else if(ai===24)n=buf[o++];else if(ai===25){n=buf.readUInt16BE(o);o+=2}else if(ai===26){n=buf.readUInt32BE(o);o+=4}else if(ai===27){n=Number(buf.readBigUInt64BE(o));o+=8}else throw new Error('cbor');
@@ -207,6 +207,31 @@ const tourTop=w=>Object.values(db.users).filter(x=>x.pt&&x.pt.w===w&&x.pt.v>0).s
 const tourSettle=()=>{const cf=X14().t;if(!cf.on)return;const pw=dyAdd(fxWk(),-7);if(cf.paid===pw)return;cf.paid=pw;const top=tourTop(pw).slice(0,3),win=[];top.forEach((x,i)=>{const pz=cf.p[i]||0;if(pz>0){credit(x,pz,'Hadiah Turnamen Mingguan juara '+(i+1));(x.inb=x.inb||[]).push({t:Date.now(),x:'🏆 Selamat! Kamu juara '+(i+1)+' Turnamen Mingguan Astra. Hadiah Rp'+pz.toLocaleString('id-ID')+' sudah masuk saldo.'})}win.push({n:x.name,v:x.pt.v,p:pz})});cf.last={w:pw,win};sv()};
 const vtList=u=>u.vt||(u.vt=[]);
 const vtLocked=u=>vtList(u).reduce((a,x)=>a+x.a,0);
+/* ===== v15: Toko kosmetik + Kotak Misteri ===== */
+const X15=()=>{const c=db.x15||(db.x15={});
+ if(!c.shop)c.shop={on:1,items:[
+  {id:'f_gold',k:'frame',n:'Bingkai Emas',p:15000,v:'linear-gradient(135deg,#f6d365,#fda085)',on:1},
+  {id:'f_neon',k:'frame',n:'Bingkai Neon',p:12000,v:'linear-gradient(135deg,#00f5a0,#00d9f5)',on:1},
+  {id:'f_royal',k:'frame',n:'Bingkai Royal',p:20000,v:'linear-gradient(135deg,#7f00ff,#e100ff)',on:1},
+  {id:'f_fire',k:'frame',n:'Bingkai Api',p:25000,v:'linear-gradient(135deg,#f12711,#f5af19)',on:1},
+  {id:'c_red',k:'color',n:'Nama Merah',p:8000,v:'#ff5c5c',on:1},
+  {id:'c_cyan',k:'color',n:'Nama Cyan',p:8000,v:'#2ee6d6',on:1},
+  {id:'c_gold',k:'color',n:'Nama Emas',p:12000,v:'#ffc83d',on:1},
+  {id:'c_pink',k:'color',n:'Nama Pink',p:8000,v:'#ff7ac8',on:1},
+  {id:'b_star',k:'badge',n:'Lencana Bintang',p:5000,v:'⭐',on:1},
+  {id:'b_fire',k:'badge',n:'Lencana Api',p:7000,v:'🔥',on:1},
+  {id:'b_crown',k:'badge',n:'Lencana Mahkota',p:30000,v:'👑',on:1},
+  {id:'b_rocket',k:'badge',n:'Lencana Roket',p:10000,v:'🚀',on:1},
+  {id:'b_diamond',k:'badge',n:'Lencana Berlian',p:40000,v:'💎',on:1}]};
+ if(!c.box)c.box={on:1,free:1,cost:3000,maxPaid:10,prizes:[
+  {w:40,t:'sal',v:500},{w:25,t:'sal',v:1500},{w:15,t:'sal',v:3000},{w:8,t:'sal',v:6000},{w:2,t:'sal',v:15000},{w:6,t:'pts',v:50},{w:4,t:'item',v:''}]};
+ return c};
+const csItem=id=>X15().shop.items.find(x=>x.id===id);
+const csView=u=>{const e=u.cs&&u.cs.eq;if(!e)return null;const o={};for(const k of['frame','color','badge']){const it=e[k]&&csItem(e[k]);if(it&&it.on&&(u.cs.own||[]).includes(it.id))o[k[0]]=it.v}return Object.keys(o).length?o:null};
+const bxState=u=>{const t=wibDay();if(!u.bx||u.bx.d!==t)u.bx={d:t,n:0,p:0};return u.bx};
+const bxLabel=p=>p.t==='sal'?'Rp'+(+p.v).toLocaleString('id-ID'):p.t==='pts'?(+p.v)+' poin turnamen':'Item kosmetik acak';
+const bxRoll=u=>{const B=X15().box,pz=B.prizes.filter(p=>p.w>0);const tot=pz.reduce((a,p)=>a+p.w,0);if(!tot)return{t:'sal',v:0};let x=cr.randomInt(tot);let p=pz[0];for(const q of pz){if(x<q.w){p=q;break}x-=q.w}return p};
+const SEED_X15=1;
 const me=u=>({...pub(u),adm:isRoot(u)?'root':u.adm||'',email:u.email,bg:u.bg,wall:u.wall,fx:u.fx,sal:bal(u),data:dat(u)});
 
 /* ===== VIDEO WALLPAPER (kartu Saldo & Premium) – diatur Owner utama, tampil ke semua pengguna ===== */
@@ -631,7 +656,7 @@ function h(q,r,b){
  if(c==='fx'&&S[2]==='tour'&&m==='GET'){tourSettle();const cf=X14().t,w=fxWk(),top=tourTop(w),i=top.findIndex(x=>x.id===u.id);return J(r,200,{on:!!cf.on,prizes:cf.p,wk:w,end:Date.parse(dyAdd(w,7)+'T00:00:00Z')-7*36e5,top:top.slice(0,10).map(x=>({n:x.name,v:x.pt.v,me:x.id===u.id})),me:i>=0?{rank:i+1,v:top[i].pt.v}:{rank:0,v:0},last:cf.last||null})}
  if(c==='fx'){const cf=fxCfg();
   if(S[2]==='me'&&m==='GET'){const sl=saleOn();return J(r,200,{mis:fxMis(u),reset:{d:toMid(),w:toMid()+Math.max(0,6-((new Date(wibDay()+'T00:00:00Z').getUTCDay()+6)%7))*864e5},ref:{code:refCode(u),n:u.rn||0,used:!!u.rb,cfg:cf.ref},badges:fxBdg(u),ttl:u.ttl||'',streak:dyStreak(u),best:dyBest(u),rd:cf.rd,sale:sl?{pct:sl.pct,end:sl.end,label:sl.label}:null,ev:fxEvI(),race:cf.race})}
-  if(S[2]==='pull'&&m==='GET'){try{tourSettle()}catch(e){}const an=cf.ann&&cf.ann.until>Date.now()?{id:cf.ann.id,text:cf.ann.text}:null,inb=u.inb||[];if(inb.length){u.inb=[];sv()}return J(r,200,{ann:an,inb,sale:saleOn()?{pct:saleOn().pct,end:saleOn().end,label:saleOn().label}:null,ev:fxEvI()})}
+  if(S[2]==='pull'&&m==='GET'){try{tourSettle()}catch(e){}const an=cf.ann&&cf.ann.until>Date.now()?{id:cf.ann.id,text:cf.ann.text}:null,inb=u.inb||[];{const nw=Date.now();for(const v of(u.vt||[]))if(v.u<=nw&&!v.nt){v.nt=1;inb.push({t:nw,x:'🔐 Brankas "'+(v.nm||'Brankas')+'" sudah jatuh tempo. Cairkan sekarang dan ambil bonusnya.'});u.inb=inb}}if(inb.length){u.inb=[];sv()}return J(r,200,{ann:an,inb,sale:saleOn()?{pct:saleOn().pct,end:saleOn().end,label:saleOn().label}:null,ev:fxEvI()})}
   if(S[2]==='ev'&&m==='POST'){const k=String(b.k);if(!['chat','bh'].includes(k))return ER(r,400,'Event tidak valid');const now=Date.now();if(now-(u._fe||0)<1500)return J(r,200,{ok:1,skip:1});u._fe=now;fxEv(u,k,1);return J(r,200,{ok:1})}
   if(S[2]==='claim'&&m==='POST'){const x=fxMis(u).find(q=>q.id===String(b.id));if(!x)return ER(r,404,'Misi tidak ada');if(x.cl)return ER(r,429,'Misi ini sudah diklaim');if(x.p<x.g)return ER(r,400,'Misi belum selesai');
    const mm=fxM(u);(x.per==='d'?mm.cd:mm.cw).push(x.id);u.fxm=(u.fxm||0)+1;let msg;
@@ -764,6 +789,23 @@ function h(q,r,b){
    sv();return J(r,200,{right,ans:qq[2],reward:rw,bonus:bn,...view()})}
   return ER(r,404,'Tidak ada')}
  if(c==='password'&&S[2]==='init'&&m==='POST'){if(!u.gOnly)return ER(r,400,'Akun ini sudah punya password');const pw=String(b.pass||'');if(pw.length<6||pw.length>200)return ER(r,400,'Password minimal 6 karakter');u.salt=cr.randomBytes(16).toString('hex');u.ph=ph(pw,u.salt);u.gOnly=0;sv();return J(r,200,{ok:1})}
+ if(c==='shop'){const S5=X15().shop,own=(u.cs&&u.cs.own)||[],eq=(u.cs&&u.cs.eq)||{};
+  if(m==='GET')return J(r,200,{on:!!S5.on,items:S5.items.filter(x=>x.on).map(x=>({id:x.id,k:x.k,n:x.n,p:x.p,v:x.v,own:own.includes(x.id)})),eq,bal:bal(u)});
+  if(!S5.on)return ER(r,403,'Toko sedang tutup');
+  if(S[2]==='buy'&&m==='POST'){const it=csItem(String(b.id||''));if(!it||!it.on)return ER(r,404,'Item tidak ada');if(own.includes(it.id))return ER(r,409,'Item sudah kamu miliki');if(bal(u)<it.p)return ER(r,400,'Saldo tidak cukup');
+   const ref='SH'+Date.now().toString(36).toUpperCase()+cr.randomBytes(2).toString('hex').toUpperCase();u.sal=bal(u)-it.p;addTx(u,-it.p,'Beli '+it.n,ref);u.cs=u.cs||{own:[],eq:{}};u.cs.own.push(it.id);if(!u.cs.eq[it.k])u.cs.eq[it.k]=it.id;sv();return J(r,200,{ok:1,bal:u.sal,tx:u.stx,own:u.cs.own,eq:u.cs.eq})}
+  if(S[2]==='equip'&&m==='POST'){const k=String(b.k||'');if(!['frame','color','badge'].includes(k))return ER(r,400,'Jenis tidak valid');u.cs=u.cs||{own:[],eq:{}};const id=String(b.id||'');if(!id)delete u.cs.eq[k];else{const it=csItem(id);if(!it||it.k!==k||!u.cs.own.includes(id))return ER(r,403,'Kamu belum memiliki item ini');u.cs.eq[k]=id}sv();return J(r,200,{ok:1,eq:u.cs.eq})}
+  return ER(r,404,'Tidak ditemukan')}
+ if(c==='box'){const B=X15().box,z=bxState(u);const st=()=>({on:!!B.on,free:Math.max(0,B.free-z.n),freeMax:B.free,cost:B.cost,paidLeft:Math.max(0,B.maxPaid-z.p),prizes:B.prizes.filter(p=>p.w>0).map(p=>({l:bxLabel(p),t:p.t})),mult:fxEvI().mult,bal:bal(u),reset:toMid()});
+  if(m==='GET')return J(r,200,st());
+  if(S[2]==='open'&&m==='POST'){if(!B.on)return ER(r,403,'Kotak Misteri sedang tidak aktif');let paid=0;if(z.n<B.free)z.n++;else{if(z.p>=B.maxPaid)return ER(r,429,'Batas kotak berbayar hari ini habis');if(bal(u)<B.cost)return ER(r,400,'Saldo tidak cukup');paid=1;z.p++}
+   const ref='BX'+Date.now().toString(36).toUpperCase()+cr.randomBytes(2).toString('hex').toUpperCase();if(paid){u.sal=bal(u)-B.cost;addTx(u,-B.cost,'Kotak Misteri',ref)}
+   const pz=bxRoll(u);let res={t:pz.t,l:bxLabel(pz)},got=0;
+   if(pz.t==='sal'){got=Math.floor(pz.v*(paid?1:fxEvI().mult));credit(u,got,'Hadiah Kotak Misteri',ref);res.v=got;res.l='Rp'+got.toLocaleString('id-ID')}
+   else if(pz.t==='pts'){fxPts(u,+pz.v);res.v=+pz.v}
+   else{const own=(u.cs&&u.cs.own)||[],pool=X15().shop.items.filter(x=>x.on&&!own.includes(x.id));if(pool.length){const it=pool[cr.randomInt(pool.length)];u.cs=u.cs||{own:[],eq:{}};u.cs.own.push(it.id);if(!u.cs.eq[it.k])u.cs.eq[it.k]=it.id;res={t:'item',l:it.n,id:it.id,k:it.k,v:it.v}}else{got=2500;credit(u,got,'Kotak Misteri (semua item sudah dimiliki)',ref);res={t:'sal',v:got,l:'Rp2.500 (semua item sudah kamu miliki)'}}}
+   sv();return J(r,200,{ok:1,res,paid,st:st(),tx:u.stx})}
+  return ER(r,404,'Tidak ditemukan')}
  if(c==='wallet'){
   if(S[2]==='spend'&&m==='POST'){const a=Math.floor(+b.amount);if(!(a>0)||a>1e9)return ER(r,400,'Jumlah tidak valid');if(bal(u)<a)return ER(r,400,'Saldo tidak cukup');u.sal=bal(u)-a;addTx(u,-a,String(b.note||'Pembayaran').slice(0,60));sv();return J(r,200,{ok:1,bal:u.sal,tx:u.stx})}
   if(S[2]==='topup'&&m==='POST'){if(process.env.AUTOTOPUP!=='1')return ER(r,403,'Top up otomatis belum diaktifkan di server. Hubungi admin untuk menambah saldo.');const a=Math.floor(+b.amount);if(!(a>0)||a>1e8)return ER(r,400,'Jumlah tidak valid');credit(u,a,'Top up '+String(b.ref||'').slice(0,20));sv();return J(r,200,{ok:1,bal:u.sal,tx:u.stx})}
@@ -889,6 +931,21 @@ function h(q,r,b){
    if(act==='notif'){const t2=String(b.text||'').trim().slice(0,200),to=String(b.to||'').trim();if(!t2)return ER(r,400,'Isi pesan dulu');const tu=db.users[to];if(!tu)return ER(r,404,'ID pengguna tidak ditemukan');(tu.inb=tu.inb||[]).push({t:Date.now(),x:t2});if(tu.inb.length>20)tu.inb.shift();sv();alog(u,'notifikasi pribadi',tu.name+': '+t2.slice(0,50));return J(r,200,{ok:1,to:tu.name})}
    if(act==='resetlb'){for(const x of Object.values(db.users)){if(x.gm){delete x.gm.we;delete x.gm.rw}}for(const k in LBC)delete LBC[k];sv();alog(u,'reset peringkat mingguan','');return J(r,200,{ok:1})}
    return ER(r,400,'Aksi tidak dikenal')}
+  if(a==='x15'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const X=X15(),act=String(b.act||'get'),N=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.floor(+v)||0));
+   if(act==='shop'){X.shop.on=b.on?1:0;alog(u,'toko',X.shop.on?'buka':'tutup')}
+   else if(act==='iadd'){const k=String(b.k||''),n=String(b.n||'').trim().slice(0,28),v=String(b.v||'').trim();if(!['frame','color','badge'].includes(k)||!n)return ER(r,400,'Data item tidak lengkap');
+    if(k==='frame'&&!/^[#\w(),.% -]{3,90}$/.test(v))return ER(r,400,'Nilai bingkai: warna atau gradient CSS');if(k==='color'&&!/^#[0-9a-fA-F]{6}$/.test(v))return ER(r,400,'Warna harus format #rrggbb');if(k==='badge'&&(!v||[...v].length>3))return ER(r,400,'Lencana: 1-3 emoji');
+    if(X.shop.items.length>=60)return ER(r,400,'Maksimal 60 item');X.shop.items.push({id:'x'+Date.now().toString(36)+cr.randomBytes(1).toString('hex'),k,n,p:N(b.p,0,10000000),v,on:1});alog(u,'item toko',n)}
+   else if(act==='iset'){const it=csItem(String(b.id||''));if(!it)return ER(r,404,'Item tidak ada');if(b.p!=null)it.p=N(b.p,0,10000000);if(b.on!=null)it.on=b.on?1:0;alog(u,'edit item',it.n)}
+   else if(act==='idel'){X.shop.items=X.shop.items.filter(x=>x.id!==String(b.id||''));alog(u,'hapus item',b.id)}
+   else if(act==='box'){X.box.on=b.on?1:0;X.box.free=N(b.free,0,10);X.box.cost=N(b.cost,100,1000000);X.box.maxPaid=N(b.maxPaid,0,100);alog(u,'kotak misteri',X.box.on?'aktif':'mati')}
+   else if(act==='bprize'){const L=(Array.isArray(b.prizes)?b.prizes:[]).slice(0,12).map(p=>({w:N(p.w,0,1000),t:['sal','pts','item'].includes(p.t)?p.t:'sal',v:p.t==='item'?'':N(p.v,0,100000000)})).filter(p=>p.w>0);if(!L.length)return ER(r,400,'Minimal satu hadiah');X.box.prizes=L;alog(u,'hadiah kotak','')}
+   else if(act==='stats'||act==='get'){}
+   else return ER(r,400,'Aksi tidak dikenal');
+   sv();const now=Date.now(),act24=new Set(),act7=new Set();for(const t in db.tok){const k=db.tok[t];if(now-(k.c||0)<864e5)act24.add(k.id);if(now-(k.c||0)<7*864e5)act7.add(k.id)}
+   let sal=0,own=0,cnt=0,boxes=0;for(const id in db.users){const y=db.users[id];cnt++;sal+=y.sal||0;own+=((y.cs&&y.cs.own)||[]).length;if(y.bx&&y.bx.d===wibDay())boxes+=y.bx.n+y.bx.p}
+   const EV=(()=>{const pz=X.box.prizes,tot=pz.reduce((s,p)=>s+p.w,0)||1;return Math.round(pz.reduce((s,p)=>s+(p.t==='sal'?p.w*p.v:0),0)/tot)})();
+   return J(r,200,{shop:X.shop,box:X.box,ev:EV,stats:{users:cnt,a24:act24.size,a7:act7.size,sal,own,boxes}})}
   if(a==='x14'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const X=X14(),act=String(b.act||'get'),N=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.floor(+v)||0));
    if(act==='g'){const cid=String(b.cid||'').trim().slice(0,200);if(b.on&&!/^[\w-]+\.apps\.googleusercontent\.com$/.test(cid))return ER(r,400,'Client ID harus berakhiran .apps.googleusercontent.com');X.g={on:b.on?1:0,cid};alog(u,'login google',X.g.on?'aktif':'mati')}
    else if(act==='v'){X.v={on:b.on?1:0,max:N(b.max,10000,1e9),pen:N(b.pen,0,50),t:(Array.isArray(b.t)?b.t:[]).slice(0,6).map(x=>({d:N(x.d,1,365),p:N(x.p,0,100)})).filter(x=>x.d>0)};if(!X.v.t.length)X.v.t=[{d:7,p:1}];alog(u,'brankas','atur')}

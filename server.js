@@ -186,6 +186,25 @@ const t2chk=(u,code,sec)=>{const c0=Math.floor(Date.now()/3e4),s=sec||(u.t2&&u.t
 const t2bk=(u,code)=>{const h=cr.createHash('sha256').update(String(code).toUpperCase().replace(/[^A-Z0-9]/g,'')).digest('hex'),i=((u.t2||{}).bk||[]).indexOf(h);if(i<0)return false;u.t2.bk.splice(i,1);return true};
 const QA='ABCDEFGHJKMNPQRSTUVWXYZ23456789',qNorm=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'').replace(/^ASTRA/,'').slice(0,12),qHash=s=>cr.createHash('sha256').update('qr:'+s).digest('hex');
 const qGen=()=>{let s='';const b=cr.randomBytes(12);for(let i=0;i<12;i++)s+=QA[b[i]%QA.length];return s};
+/* ===== v14: Google, Brankas, Kuis, Turnamen, Jadwal Event ===== */
+const X14=()=>{const c=db.x14||(db.x14={});
+ if(!c.g)c.g={on:0,cid:process.env.GOOGLE_CLIENT_ID||''};
+ if(!c.v)c.v={on:1,max:5000000,pen:10,t:[{d:7,p:1},{d:30,p:5},{d:90,p:18}]};
+ if(!c.q)c.q={on:1,n:5,r:500,b:1000,bank:[]};
+ if(!c.t)c.t={on:1,p:[20000,10000,5000],paid:'',last:null};
+ if(!Array.isArray(c.s))c.s=[];return c};
+const GTI=()=>process.env.GTOKENINFO||'https://oauth2.googleapis.com/tokeninfo';
+async function gVerify(idt){const cf=X14().g;if(!cf.on||!cf.cid)throw new Error('Login Google belum diaktifkan oleh Owner');
+ const r=await fetch(GTI()+'?id_token='+encodeURIComponent(String(idt||'').slice(0,4000)),{signal:AbortSignal.timeout(9000)});if(!r.ok)throw new Error('Akun Google tidak dapat diverifikasi. Coba lagi.');const o=await r.json();
+ if(o.aud!==cf.cid)throw new Error('Token Google bukan untuk aplikasi ini');if(!(o.iss==='accounts.google.com'||o.iss==='https://accounts.google.com'))throw new Error('Penerbit token tidak valid');
+ if(String(o.email_verified)!=='true')throw new Error('Email Google belum terverifikasi');if(!(+o.exp*1000>Date.now()))throw new Error('Token Google kedaluwarsa, ulangi');if(!/^\S+@\S+\.\S+$/.test(o.email||''))throw new Error('Email Google tidak valid');return o}
+const QBANK=[['Ibu kota Indonesia saat ini adalah...',['Jakarta','Bandung','Surabaya','Medan'],0],['Planet terdekat dari Matahari?',['Venus','Merkurius','Mars','Bumi'],1],['Siapa proklamator kemerdekaan Indonesia?',['Soekarno & Hatta','Soeharto & Habibie','Gus Dur & Megawati','Sudirman & Hatta'],0],['Hewan tercepat di darat?',['Singa','Kuda','Cheetah','Rusa'],2],['Lambang kimia air?',['CO2','H2O','O2','NaCl'],1],['Candi Buddha terbesar di dunia ada di...',['Prambanan','Borobudur','Mendut','Sewu'],1],['Berapa jumlah provinsi di pulau Jawa (tanpa DKI & DIY)?',['3','4','5','6'],1],['Bahasa pemrograman yang dipakai untuk membuat halaman web interaktif?',['JavaScript','Pascal','COBOL','Fortran'],0],['1 jam ada berapa menit?',['50','60','100','120'],1],['Gunung tertinggi di dunia?',['K2','Kilimanjaro','Everest','Semeru'],2],['Mata uang Jepang?',['Won','Yuan','Yen','Baht'],2],['Pulau terbesar di Indonesia?',['Jawa','Sumatra','Kalimantan','Papua'],2],['Organ penyaring darah pada manusia?',['Jantung','Ginjal','Paru-paru','Lambung'],1],['Siapa penemu bola lampu pijar yang terkenal?',['Tesla','Edison','Newton','Einstein'],1],['Benua terluas di dunia?',['Afrika','Eropa','Asia','Amerika'],2],['Hasil dari 12 x 12?',['124','144','154','164'],1],['Alat musik tradisional Jawa Barat dari bambu?',['Angklung','Sasando','Tifa','Gong'],0],['Samudra terbesar di dunia?',['Atlantik','Hindia','Arktik','Pasifik'],3],['Warna campuran biru dan kuning?',['Hijau','Ungu','Oranye','Cokelat'],0],['Hari Kemerdekaan Indonesia?',['17 Agustus','1 Juni','28 Oktober','10 November'],0],['Berapa sisi segi enam?',['5','6','7','8'],1],['Satuan arus listrik?',['Volt','Watt','Ampere','Ohm'],2],['Pencipta lagu Indonesia Raya?',['W.R. Supratman','Ismail Marzuki','Ki Hajar Dewantara','Kartini'],0],['Hewan khas Pulau Komodo?',['Komodo','Harimau','Badak','Orangutan'],0],['Gas yang paling banyak di atmosfer Bumi?',['Oksigen','Nitrogen','Karbon dioksida','Hidrogen'],1],['Negara dengan menara Eiffel?',['Italia','Spanyol','Prancis','Jerman'],2],['Akar dari 81?',['7','8','9','10'],2],['Bagian sel yang menghasilkan energi?',['Nukleus','Mitokondria','Ribosom','Vakuola'],1],['Danau terbesar di Indonesia?',['Toba','Singkarak','Poso','Maninjau'],0],['Sistem operasi buatan Google untuk ponsel?',['iOS','Android','Windows Phone','Symbian'],1],['Siapa pelukis Mona Lisa?',['Van Gogh','Picasso','Leonardo da Vinci','Monet'],2],['Berapa hari dalam satu minggu?',['5','6','7','8'],2],['Ibu kota Jepang?',['Osaka','Kyoto','Tokyo','Nagoya'],2],['Logam yang cair pada suhu ruang?',['Besi','Raksa','Emas','Timah'],1],['Pahlawan emansipasi wanita Indonesia?',['R.A. Kartini','Cut Nyak Dien','Dewi Sartika','Martha Tiahahu'],0],['Berapa warna pada pelangi?',['5','6','7','8'],2],['Satuan untuk mengukur kecepatan internet?',['Mbps','Kg','Hertz','Liter'],0],['Bulan terdekat dengan Bumi disebut?',['Bulan','Titan','Europa','Phobos'],0],['Rumah adat Minangkabau?',['Joglo','Gadang','Tongkonan','Honai'],1]];
+const qList=()=>QBANK.concat(X14().q.bank.map(x=>[x.q,x.o,x.a]));
+const fxPts=(u,n)=>{const w=fxWk(),t=wibDay();let p=u.pt;if(!p||p.w!==w)p=u.pt={w,v:0,dd:'',dn:0};if(p.dd!==t){p.dd=t;p.dn=0}n=Math.max(0,Math.floor(n));const ok=Math.min(n,Math.max(0,600-p.dn));p.dn+=ok;p.v+=ok};
+const tourTop=w=>Object.values(db.users).filter(x=>x.pt&&x.pt.w===w&&x.pt.v>0).sort((a,b)=>b.pt.v-a.pt.v);
+const tourSettle=()=>{const cf=X14().t;if(!cf.on)return;const pw=dyAdd(fxWk(),-7);if(cf.paid===pw)return;cf.paid=pw;const top=tourTop(pw).slice(0,3),win=[];top.forEach((x,i)=>{const pz=cf.p[i]||0;if(pz>0){credit(x,pz,'Hadiah Turnamen Mingguan juara '+(i+1));(x.inb=x.inb||[]).push({t:Date.now(),x:'🏆 Selamat! Kamu juara '+(i+1)+' Turnamen Mingguan Astra. Hadiah Rp'+pz.toLocaleString('id-ID')+' sudah masuk saldo.'})}win.push({n:x.name,v:x.pt.v,p:pz})});cf.last={w:pw,win};sv()};
+const vtList=u=>u.vt||(u.vt=[]);
+const vtLocked=u=>vtList(u).reduce((a,x)=>a+x.a,0);
 const me=u=>({...pub(u),adm:isRoot(u)?'root':u.adm||'',email:u.email,bg:u.bg,wall:u.wall,fx:u.fx,sal:bal(u),data:dat(u)});
 
 /* ===== VIDEO WALLPAPER (kartu Saldo & Premium) – diatur Owner utama, tampil ke semua pengguna ===== */
@@ -372,9 +391,10 @@ const fxM=u=>{const m=u.ms||(u.ms={dk:'',wk:'',d:{},w:{},cd:[],cw:[]}),t=wibDay(
 const FXK={deliv:['deliv','job'],patrol:['patrol','job'],fire:['fire','job']};
 const fxEv=(u,k,n)=>{n=Math.max(0,Math.min(5000,Math.floor(+n)||0));if(!n)return;const m=fxM(u),st=u.fxs||(u.fxs={});
  if(k==='bh'){const now=Date.now();if(now-(st.bt||0)<18e5)return;st.bt=now}
+ try{fxPts(u,k==='chat'?1:Math.min(5,n))}catch(e){}
  for(const q of(FXK[k]||[k])){m.d[q]=Math.min(1e7,(m.d[q]||0)+n);m.w[q]=Math.min(1e7,(m.w[q]||0)+n);st[q]=Math.min(1e9,(st[q]||0)+n)}sv()};
 const fxMis=u=>{const m=fxM(u);return fxDefs().filter(x=>x.on!==0).map(x=>({id:x.id,npc:x.npc||'',n:x.n,d:x.d.replace(/\d[\d.]*/,x.g),per:x.per,g:x.g,r:x.r,a:x.a,p:Math.min(x.g,(x.per==='d'?m.d:m.w)[x.k]||0),cl:(x.per==='d'?m.cd:m.cw).includes(x.id)}))};
-const fxEvI=()=>{const e=fxCfg().ev,now=Date.now(),w=new Date(wibDay()+'T00:00:00Z').getUTCDay(),wk=!!e.wk&&(w===0||w===6),man=!!e.on&&(!e.until||e.until>now),act=man||wk;return{on:act,mult:act?e.mult:1,label:e.label,until:man?e.until:0,wk:wk&&!man}};
+const fxEvI=()=>{const e=fxCfg().ev,now=Date.now(),w=new Date(wibDay()+'T00:00:00Z').getUTCDay(),wk=!!e.wk&&(w===0||w===6),man=!!e.on&&(!e.until||e.until>now),sc=(X14().s||[]).filter(x=>x.start<=now&&x.end>now).sort((a,b)=>b.mult-a.mult)[0],base=(man||wk)?e.mult:1,act=man||wk||!!sc,useS=!!sc&&sc.mult>=base;return{on:act,mult:act?Math.max(base,sc?sc.mult:1):1,label:useS?sc.label:e.label,until:useS?sc.end:(man?e.until:0),wk:wk&&!man&&!sc}};
 const saleOn=()=>{const s=fxCfg().sale;return s.on&&s.end>Date.now()&&(!s.start||s.start<=Date.now())?s:null};
 const dyDays=u=>{const s=new Set(u.dyh||[]);((u.dyc||{}).c||[]).forEach(x=>s.add(x));return s};
 const dyStreak=u=>{const s=dyDays(u);let t=wibDay();if(!s.has(t))t=dyAdd(t,-1);let n=0;while(s.has(t)&&n<999){n++;t=dyAdd(t,-1)}return n};
@@ -560,6 +580,13 @@ function h(q,r,b){
  if(c==='qrlogin'&&S[2]==='use'&&m==='POST'){const sf=SECF();if(!sf.qr)return ER(r,403,'Login dengan QR/kode sedang dimatikan Owner');const ip=ipOf(q);hits['q'+ip]=(hits['q'+ip]||0)+1;if(hits['q'+ip]>10)return ER(r,429,'Terlalu banyak percobaan, tunggu semenit');
   const code=qNorm(b.code);if(code.length!==12)return ER(r,400,'Kode harus 12 karakter (contoh ABCD-EFGH-JKMN)');const h=qHash(code),e=(db.qc||{})[h];if(!e||e.exp<Date.now())return ER(r,401,'Kode salah atau sudah kedaluwarsa');const u=db.users[e.id];if(!u)return ER(r,401,'Akun tidak ditemukan');
   delete db.qc[h];const t=mkTok(u,q,'qr');sv();return J(r,200,{token:t,user:me(u),data:dat(u)})}
+ if(c==='gconfig'&&m==='GET'){const g=X14().g;return J(r,200,{on:!!(g.on&&g.cid),cid:g.on?g.cid:''})}
+ if(c==='glogin'&&m==='POST'){const ip=ipOf(q);hits['g'+ip]=(hits['g'+ip]||0)+1;if(hits['g'+ip]>15)return ER(r,429,'Terlalu banyak percobaan, tunggu semenit');
+  return gVerify(b.credential).then(o=>{const em=String(o.email).toLowerCase();let u=db.users[db.mail[em]],nw=false;
+   if(!u){if(db.regClosed)return ER(r,403,'Pendaftaran akun baru sedang ditutup oleh Owner');if(Object.keys(db.users).length>=MAXU)return ER(r,503,'Server penuh, pendaftaran ditutup sementara');
+    const salt=cr.randomBytes(16).toString('hex');u=db.users[db.next]={id:String(db.next),email:em,name:String(o.given_name||o.name||em.split('@')[0]).slice(0,24),salt,ph:ph(cr.randomBytes(24).toString('hex'),salt),avatar:'',bg:'',wall:'',fx:'',status:'',fr:[],data:{},ep:0,cr:Date.now(),gOnly:1};db.mail[em]=db.next++;nw=true}
+   else if(u.g&&u.g.sub&&u.g.sub!==o.sub)return ER(r,403,'Akun Google ini tidak cocok dengan akun yang tertaut');
+   u.g={sub:o.sub,t:Date.now()};const t=mkTok(u,q,'google');sv();return J(r,200,{token:t,user:me(u),data:dat(u),isNew:nw,gOnly:!!u.gOnly})}).catch(e=>ER(r,401,e.message||'Gagal verifikasi Google'))}
  if(c==='register'||c==='login'){
   const em=String(b.email||'').trim().toLowerCase(),pw=String(b.pass||'');
   if(!/^\S+@\S+\.\S+$/.test(em)||pw.length<6||pw.length>200)return ER(r,400,'Email atau password tidak valid (password minimal 6 karakter)');
@@ -599,9 +626,10 @@ function h(q,r,b){
   if(bal(u)<rd.p)return ER(r,400,'Saldo tidak cukup. Tebus butuh Rp'+rd.p.toLocaleString('id-ID'));
   u.sal=bal(u)-rd.p;addTx(u,-rd.p,'Tebus hari bolong '+d,'TB'+Date.now().toString(36).toUpperCase());const cy=dyCyc(u);cy.c.push(d);u.dyc={s:cy.s,c:cy.c};fxDy(u,d,false);sv();
   return J(r,200,{ok:1,bal:bal(u),tx:u.stx,rd,...dyState(u)})}
+ if(c==='fx'&&S[2]==='tour'&&m==='GET'){tourSettle();const cf=X14().t,w=fxWk(),top=tourTop(w),i=top.findIndex(x=>x.id===u.id);return J(r,200,{on:!!cf.on,prizes:cf.p,wk:w,end:Date.parse(dyAdd(w,7)+'T00:00:00Z')-7*36e5,top:top.slice(0,10).map(x=>({n:x.name,v:x.pt.v,me:x.id===u.id})),me:i>=0?{rank:i+1,v:top[i].pt.v}:{rank:0,v:0},last:cf.last||null})}
  if(c==='fx'){const cf=fxCfg();
   if(S[2]==='me'&&m==='GET'){const sl=saleOn();return J(r,200,{mis:fxMis(u),reset:{d:toMid(),w:toMid()+Math.max(0,6-((new Date(wibDay()+'T00:00:00Z').getUTCDay()+6)%7))*864e5},ref:{code:refCode(u),n:u.rn||0,used:!!u.rb,cfg:cf.ref},badges:fxBdg(u),ttl:u.ttl||'',streak:dyStreak(u),best:dyBest(u),rd:cf.rd,sale:sl?{pct:sl.pct,end:sl.end,label:sl.label}:null,ev:fxEvI(),race:cf.race})}
-  if(S[2]==='pull'&&m==='GET'){const an=cf.ann&&cf.ann.until>Date.now()?{id:cf.ann.id,text:cf.ann.text}:null,inb=u.inb||[];if(inb.length){u.inb=[];sv()}return J(r,200,{ann:an,inb,sale:saleOn()?{pct:saleOn().pct,end:saleOn().end,label:saleOn().label}:null,ev:fxEvI()})}
+  if(S[2]==='pull'&&m==='GET'){try{tourSettle()}catch(e){}const an=cf.ann&&cf.ann.until>Date.now()?{id:cf.ann.id,text:cf.ann.text}:null,inb=u.inb||[];if(inb.length){u.inb=[];sv()}return J(r,200,{ann:an,inb,sale:saleOn()?{pct:saleOn().pct,end:saleOn().end,label:saleOn().label}:null,ev:fxEvI()})}
   if(S[2]==='ev'&&m==='POST'){const k=String(b.k);if(!['chat','bh'].includes(k))return ER(r,400,'Event tidak valid');const now=Date.now();if(now-(u._fe||0)<1500)return J(r,200,{ok:1,skip:1});u._fe=now;fxEv(u,k,1);return J(r,200,{ok:1})}
   if(S[2]==='claim'&&m==='POST'){const x=fxMis(u).find(q=>q.id===String(b.id));if(!x)return ER(r,404,'Misi tidak ada');if(x.cl)return ER(r,429,'Misi ini sudah diklaim');if(x.p<x.g)return ER(r,400,'Misi belum selesai');
    const mm=fxM(u);(x.per==='d'?mm.cd:mm.cw).push(x.id);u.fxm=(u.fxm||0)+1;let msg;
@@ -660,7 +688,7 @@ function h(q,r,b){
  if(c==='gift'&&S[2]==='ack'&&m==='POST'){u.gift=null;sv();return J(r,200,{ok:1})}
  /* ===== rute keamanan akun (butuh login) ===== */
  if(c==='security'&&m==='GET'){const cur=(q.headers.authorization||'').slice(7),ss=Object.entries(db.tok).filter(([t,k])=>k.id===u.id&&k.ep===u.ep).map(([t,k])=>({sid:s256(t).toString('hex').slice(0,12),d:k.d||'Perangkat lama',ip:maskIp(k.ip||''),m:k.m||'password',c:k.c,ls:k.ls||k.c,cur:t===cur})).sort((a,b2)=>b2.ls-a.ls).slice(0,20),now=Date.now();
-  return J(r,200,{email:u.email,pk:(u.pk||[]).map(x=>({id:x.id,n:x.n,t:x.t,last:x.last||0})),t2:!!(u.t2&&u.t2.on),bk:u.t2&&u.t2.bk?u.t2.bk.length:0,qr:Object.entries(db.qc||{}).filter(([h,e])=>e.id===u.id&&e.exp>now).map(([h,e])=>({h:h.slice(0,12),exp:e.exp,d:e.d})),ss,lg:(u.lg||[]).slice(0,12),sf:SECF(),host:rpOf(q)})}
+  return J(r,200,{go:u.gOnly?1:0,email:u.email,pk:(u.pk||[]).map(x=>({id:x.id,n:x.n,t:x.t,last:x.last||0})),t2:!!(u.t2&&u.t2.on),bk:u.t2&&u.t2.bk?u.t2.bk.length:0,qr:Object.entries(db.qc||{}).filter(([h,e])=>e.id===u.id&&e.exp>now).map(([h,e])=>({h:h.slice(0,12),exp:e.exp,d:e.d})),ss,lg:(u.lg||[]).slice(0,12),sf:SECF(),host:rpOf(q)})}
  if(c==='passkey'&&m==='POST'){const sf=SECF();if(!sf.pk)return ER(r,403,'Passkey sedang dimatikan Owner');const rp=rpOf(q);
   if(S[2]==='reg'&&S[3]==='begin'){if((u.pk||[]).length>=8)return ER(r,400,'Maksimal 8 passkey per akun');return J(r,200,{ch:pkChal('webauthn.create',u.id),rp,uid:b64u(Buffer.from('astra:'+u.id)),email:u.email,name:u.name,ex:(u.pk||[]).map(x=>x.id)})}
   if(S[2]==='reg'&&S[3]==='finish'){try{const rs=b.response||{},cl=pkClient(rs.clientDataJSON,'webauthn.create',rp);if(cl.c.uid!==u.id)throw new Error('Tantangan bukan untuk akun ini');const att=cborDec(unb64u(rs.attestationObject)),ad=att.get('authData'),a=pkAuth(ad);if(!a.rp.equals(s256(rp)))throw new Error('Passkey bukan untuk situs ini');if(!(a.fl&1)||!a.id)throw new Error('Data passkey tidak lengkap');
@@ -716,6 +744,24 @@ function h(q,r,b){
  /* ===== REDEEM (semua jenis kode diperiksa di server, sekali pakai) ===== */
  if(c==='redeem'&&m==='POST'){const [st,o]=redeemCode(u,b.code);return J(r,st,o)}
  /* ===== DOMPET ===== */
+ if(c==='wallet'&&S[2]==='vault'){const cf=X14().v;
+  if(m==='GET')return J(r,200,{go:u.gOnly?1:0,on:!!cf.on,max:cf.max,pen:cf.pen,t:cf.t,list:vtList(u),locked:vtLocked(u),bal:bal(u),now:Date.now()});
+  if(m==='POST'&&S[3]==='add'){if(!cf.on)return ER(r,403,'Brankas sedang dimatikan');if(!u.gOnly){const ve=vpw(u,b.vp);if(ve)return ER(r,403,ve)}
+   const a=Math.floor(+b.amt),tr=cf.t.find(x=>x.d===+b.d);if(!tr)return ER(r,400,'Pilih durasi yang tersedia');if(!(a>=10000))return ER(r,400,'Minimal Rp10.000');if(vtLocked(u)+a>cf.max)return ER(r,400,'Batas total brankas Rp'+cf.max.toLocaleString('id-ID'));if(vtList(u).length>=10)return ER(r,400,'Maksimal 10 brankas aktif');if(bal(u)<a)return ER(r,400,'Saldo tidak cukup');
+   const id='V'+Date.now().toString(36).toUpperCase()+cr.randomBytes(1).toString('hex').toUpperCase(),n=Date.now();u.sal=bal(u)-a;addTx(u,-a,'Simpan ke Brankas '+tr.d+' hari',id);vtList(u).push({id,a,d:tr.d,p:tr.p,t:n,u:n+tr.d*864e5,nm:String(b.nm||'').trim().slice(0,24)});sv();return J(r,200,{ok:1,bal:u.sal,tx:u.stx,list:u.vt})}
+  if(m==='POST'&&S[3]==='take'){const i=vtList(u).findIndex(x=>x.id===String(b.id));if(i<0)return ER(r,404,'Brankas tidak ditemukan');const v=u.vt[i],n=Date.now();let get=v.a,bonus=0,pen=0;
+   if(n>=v.u){bonus=Math.floor(v.a*v.p/100);get=v.a+bonus}else{pen=Math.floor(v.a*cf.pen/100);get=v.a-pen}
+   u.vt.splice(i,1);credit(u,get,n>=v.u?'Brankas cair (+bonus Rp'+bonus.toLocaleString('id-ID')+')':'Brankas dibuka lebih awal (denda Rp'+pen.toLocaleString('id-ID')+')',v.id);sv();return J(r,200,{ok:1,get,bonus,pen,bal:u.sal,tx:u.stx,list:u.vt})}
+  return ER(r,404,'Tidak ada')}
+ if(c==='quiz'){const cf=X14().q,t=wibDay(),L=qList();let z=u.qz;if(!z||z.d!==t){const idx=L.map((_,i)=>i);for(let i=idx.length-1;i>0;i--){const j=cr.randomInt(i+1);[idx[i],idx[j]]=[idx[j],idx[i]]}z=u.qz={d:t,i:0,ok:0,seq:idx.slice(0,Math.max(1,cf.n)),paid:0}}
+  const view=()=>{const done=z.i>=z.seq.length,qq=done?null:L[z.seq[z.i]];return{on:!!cf.on,n:z.seq.length,i:z.i,ok:z.ok,done,r:cf.r,b:cf.b,mult:fxEvI().mult,q:qq?{q:qq[0],o:qq[1]}:null,reset:toMid(),bal:bal(u)}};
+  if(m==='GET')return J(r,200,view());
+  if(m==='POST'&&S[2]==='answer'){if(!cf.on)return ER(r,403,'Kuis sedang tidak aktif');if(z.i>=z.seq.length)return ER(r,429,'Kuis hari ini sudah selesai');const now=Date.now();if(now-(u._qa||0)<700)return ER(r,429,'Jangan terlalu cepat');u._qa=now;
+   const qq=L[z.seq[z.i]],pick=Math.floor(+b.a),right=pick===qq[2],mu=fxEvI().mult;let rw=0,bn=0;z.i++;if(right){z.ok++;rw=Math.floor(cf.r*mu);if(rw>0)credit(u,rw,'Kuis harian benar',''); fxPts(u,10)}
+   if(z.i>=z.seq.length&&z.ok===z.seq.length&&!z.paid){z.paid=1;bn=Math.floor(cf.b*mu);if(bn>0)credit(u,bn,'Bonus kuis sempurna','');fxPts(u,20)}
+   sv();return J(r,200,{right,ans:qq[2],reward:rw,bonus:bn,...view()})}
+  return ER(r,404,'Tidak ada')}
+ if(c==='password'&&S[2]==='init'&&m==='POST'){if(!u.gOnly)return ER(r,400,'Akun ini sudah punya password');const pw=String(b.pass||'');if(pw.length<6||pw.length>200)return ER(r,400,'Password minimal 6 karakter');u.salt=cr.randomBytes(16).toString('hex');u.ph=ph(pw,u.salt);u.gOnly=0;sv();return J(r,200,{ok:1})}
  if(c==='wallet'){
   if(S[2]==='spend'&&m==='POST'){const a=Math.floor(+b.amount);if(!(a>0)||a>1e9)return ER(r,400,'Jumlah tidak valid');if(bal(u)<a)return ER(r,400,'Saldo tidak cukup');u.sal=bal(u)-a;addTx(u,-a,String(b.note||'Pembayaran').slice(0,60));sv();return J(r,200,{ok:1,bal:u.sal,tx:u.stx})}
   if(S[2]==='topup'&&m==='POST'){if(process.env.AUTOTOPUP!=='1')return ER(r,403,'Top up otomatis belum diaktifkan di server. Hubungi admin untuk menambah saldo.');const a=Math.floor(+b.amount);if(!(a>0)||a>1e8)return ER(r,400,'Jumlah tidak valid');credit(u,a,'Top up '+String(b.ref||'').slice(0,20));sv();return J(r,200,{ok:1,bal:u.sal,tx:u.stx})}
@@ -841,6 +887,19 @@ function h(q,r,b){
    if(act==='notif'){const t2=String(b.text||'').trim().slice(0,200),to=String(b.to||'').trim();if(!t2)return ER(r,400,'Isi pesan dulu');const tu=db.users[to];if(!tu)return ER(r,404,'ID pengguna tidak ditemukan');(tu.inb=tu.inb||[]).push({t:Date.now(),x:t2});if(tu.inb.length>20)tu.inb.shift();sv();alog(u,'notifikasi pribadi',tu.name+': '+t2.slice(0,50));return J(r,200,{ok:1,to:tu.name})}
    if(act==='resetlb'){for(const x of Object.values(db.users)){if(x.gm){delete x.gm.we;delete x.gm.rw}}for(const k in LBC)delete LBC[k];sv();alog(u,'reset peringkat mingguan','');return J(r,200,{ok:1})}
    return ER(r,400,'Aksi tidak dikenal')}
+  if(a==='x14'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const X=X14(),act=String(b.act||'get'),N=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.floor(+v)||0));
+   if(act==='g'){const cid=String(b.cid||'').trim().slice(0,200);if(b.on&&!/^[\w-]+\.apps\.googleusercontent\.com$/.test(cid))return ER(r,400,'Client ID harus berakhiran .apps.googleusercontent.com');X.g={on:b.on?1:0,cid};alog(u,'login google',X.g.on?'aktif':'mati')}
+   else if(act==='v'){X.v={on:b.on?1:0,max:N(b.max,10000,1e9),pen:N(b.pen,0,50),t:(Array.isArray(b.t)?b.t:[]).slice(0,6).map(x=>({d:N(x.d,1,365),p:N(x.p,0,100)})).filter(x=>x.d>0)};if(!X.v.t.length)X.v.t=[{d:7,p:1}];alog(u,'brankas','atur')}
+   else if(act==='q'){X.q.on=b.on?1:0;X.q.n=N(b.n,1,15);X.q.r=N(b.r,0,1e6);X.q.b=N(b.b,0,1e6);alog(u,'kuis','atur')}
+   else if(act==='qadd'){const o=(Array.isArray(b.o)?b.o:[]).map(x=>String(x).trim().slice(0,60)).filter(Boolean);const qq=String(b.q||'').trim().slice(0,160),ai=Math.floor(+b.a);if(!qq||o.length<2||!(ai>=0&&ai<o.length))return ER(r,400,'Isi pertanyaan, minimal 2 pilihan, dan jawaban benar');if(X.q.bank.length>=200)return ER(r,400,'Maksimal 200 soal kustom');X.q.bank.push({q:qq,o,a:ai});alog(u,'kuis','tambah soal')}
+   else if(act==='qdel'){const i=Math.floor(+b.i);if(i>=0&&i<X.q.bank.length)X.q.bank.splice(i,1)}
+   else if(act==='t'){X.t.on=b.on?1:0;X.t.p=[0,1,2].map(i=>N((b.p||[])[i],0,1e8));alog(u,'turnamen','atur hadiah')}
+   else if(act==='tpay'){const pw=dyAdd(fxWk(),-7);X.t.paid='';tourSettle();alog(u,'turnamen','bayar hadiah minggu lalu');}
+   else if(act==='s'){const lb=String(b.label||'').trim().slice(0,30),mu=N(b.mult,2,10),h=N(b.hrs,1,720),st=b.at?Math.max(Date.now(),Date.parse(b.at)||Date.now()):Date.now();if(!lb)return ER(r,400,'Isi nama event');if(X.s.length>=30)X.s.shift();X.s.push({id:'E'+Date.now().toString(36),label:lb,mult:mu,start:st,end:st+h*36e5});if(b.ann){const cf=fxCfg();cf.ann={id:Date.now(),text:'🎉 '+lb+'! Reward x'+mu+' berlaku '+h+' jam. Yuk ikutan!',until:st+h*36e5}}alog(u,'jadwal event',lb+' x'+mu)}
+   else if(act==='sdel'){X.s=X.s.filter(x=>x.id!==String(b.id))}
+   sv();const now=Date.now(),us=Object.values(db.users);let sal=0,lock=0,act7=0,vol=0,cnt=0;us.forEach(x=>{sal+=bal(x);lock+=vtLocked(x);if(x.pt&&x.pt.w===fxWk())act7++;(x.stx||[]).forEach(t=>{if(t.t>now-7*864e5&&t.amount>0){vol+=t.amount;cnt++}})});
+   const top=us.sort((x,y)=>bal(y)-bal(x)).slice(0,5).map(x=>({n:x.name,id:x.id,v:bal(x)}));
+   return J(r,200,{g:X.g,v:X.v,q:{on:X.q.on,n:X.q.n,r:X.q.r,b:X.q.b,bank:X.q.bank},t:{on:X.t.on,p:X.t.p,last:X.t.last,paid:X.t.paid,top:tourTop(fxWk()).slice(0,5).map(x=>({n:x.name,v:x.pt.v}))},s:X.s,now:fxEvI(),econ:{users:us.length,sal,lock,players:act7,vol,cnt,top},base:(b.origin||'')})}
   if(a==='sec'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const sf=SECF();if(b.act==='set'){sf.qr=b.qr?1:0;sf.pk=b.pk?1:0;sf.maxq=Math.max(5,Math.min(10080,Math.floor(+b.maxq)||1440));alog(u,'keamanan login','qr='+sf.qr+' passkey='+sf.pk+' maks='+sf.maxq);sv()}
    let pk=0,t2=0,qa=0;for(const x of Object.values(db.users)){pk+=(x.pk||[]).length;if(x.t2&&x.t2.on)t2++}for(const e of Object.values(db.qc||{}))if(e.exp>Date.now())qa++;return J(r,200,{...sf,pk_n:pk,t2_n:t2,qr_n:qa,tok_n:Object.keys(db.tok).length})}
   if(a==='fx'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const cf=fxCfg(),act=b.act,N=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.floor(+v)||0));

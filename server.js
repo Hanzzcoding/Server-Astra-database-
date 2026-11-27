@@ -102,7 +102,7 @@ setInterval(()=>{try{if(!loaded)return;for(const f in(db.wpf||{}))if(!wpHave(f))
 const ph=(p,s)=>cr.scryptSync(p,s,32).toString('hex');
 const J=(r,c,o)=>{r.writeHead(c,{'content-type':'application/json','access-control-allow-origin':'*','access-control-allow-headers':'content-type,authorization,x-mime','access-control-allow-methods':'GET,POST,OPTIONS'});r.end(JSON.stringify(o))};
 const ER=(r,c,e)=>J(r,c,{e});
-const flush=()=>{try{fs.writeFileSync(FILE,JSON.stringify(db,rep))}catch{}try{snapLocal('lite','shutdown')}catch{}return RU?Promise.race([pushUp(),new Promise(r=>setTimeout(r,20000))]).catch(()=>{}):Promise.resolve()};
+const flush=()=>{try{fs.writeFileSync(FILE,JSON.stringify(db,rep))}catch{}try{snapLocal('lite','shutdown')}catch{}return RU?Promise.race([(async()=>{walBusy=0;await walPush();await pushUp()})(),new Promise(r=>setTimeout(r,20000))]).catch(()=>{}):Promise.resolve()};
 for(const sg of['SIGTERM','SIGINT'])process.on(sg,()=>flush().finally(()=>process.exit(0)));
 const hits={};setInterval(()=>{for(const k in hits)delete hits[k]},60000);
 const RL=['free','go25','go50','go75','go150','go250','q3','y1','y2','y5'];
@@ -117,11 +117,22 @@ const chal={};setInterval(()=>{const n=Date.now();for(const k in chal)if(chal[k]
 const bal=u=>{if(u.sal===undefined){const d=u.data||{};u.sal=Math.max(0,Math.floor(+d.saldo||0));u.stx=Array.isArray(d.tx)?d.tx.slice(0,100):[]}return u.sal};
 const addTx=(u,amount,note,ref)=>{bal(u);u.wv=(u.wv||0)+1;fast();try{jrn(u,amount,note)}catch{}(db.glog=db.glog||[]).unshift({t:Date.now(),u:u.name,id:u.id,a:amount,n:String(note||'').slice(0,70)});if(db.glog.length>150)db.glog.length=150;u.stx=[{t:Date.now(),amount,note,ref},...(u.stx||[])].slice(0,100)};
 const credit=(u,a,note,ref)=>{u.sal=bal(u)+a;addTx(u,a,note,ref)};
+/* ===== v18: jalur cepat saldo (terpisah dari unggahan besar) + bukti saldo bertanda tangan ===== */
+let walBusy=0;
+async function walPush(){if(!RU||!loaded||walBusy)return;walBusy=1;try{const w={};for(const id in db.users){const u=db.users[id];if(u.sal!==undefined)w[id]=[u.sal,u.wv||0,(u.stx||[]).slice(0,8)]}const wj=JSON.stringify(w);
+  if(sent['astra-wal']!==wj){const r=await rcmd(['SET','astra-wal',wj]);if(r.error)throw new Error(r.error);sent['astra-wal']=wj;store.walOk=Date.now()}
+  if(jq.length){const L=jq.splice(0,200);try{const rr=await rpipe([['LPUSH','astra-jrn',...L],['LTRIM','astra-jrn',0,4999]]);if(!Array.isArray(rr)||rr.some(x=>x&&x.error))throw new Error('jurnal cloud gagal')}catch(e){jq.unshift(...L);throw e}}
+  store.walErr=''}catch(e){store.walErr=e.message;store.errAt=Date.now();console.error('walPush',e.message)}finally{walBusy=0}}
+setInterval(walPush,1500);
+const WS=process.env.WALLET_SECRET||process.env.UPSTASH_REDIS_REST_TOKEN||'';
+const epoch=()=>db.epoch||(db.epoch=cr.randomBytes(6).toString('hex'),dirty=1,db.epoch);
+const rcMk=u=>{if(!WS||!loaded)return undefined;try{const p=b64u(JSON.stringify({e:cr.createHash('sha256').update(String(u.email)).digest('hex').slice(0,24),s:bal(u),w:u.wv||0,g:epoch(),t:Date.now()}));return p+'.'+cr.createHmac('sha256',WS).update(p).digest('base64url')}catch{return undefined}};
+const rcVer=t=>{try{const[p,m]=String(t||'').split('.');if(!p||!m)return null;const ok=cr.createHmac('sha256',WS).update(p).digest('base64url');if(m.length!==ok.length||!cr.timingSafeEqual(Buffer.from(m),Buffer.from(ok)))return null;return JSON.parse(Buffer.from(p,'base64url').toString())}catch{return null}};
 /* ===== CADANGAN BERLAPIS: jurnal saldo, snapshot lokal, snapshot Upstash, pemulihan otomatis ===== */
 const zl=require('zlib'),BKD=path.join(path.dirname(path.resolve(FILE)),'astra-backups'),JRN=path.join(BKD,'ledger.log');
 try{fs.mkdirSync(BKD,{recursive:true})}catch{}
 const BK={hash:'',chash:'',t:{lite:0,full:0,cloud:0},cerr:'',cn:0,boot:{add:0,upd:0,src:''}};
-const jrn=(u,a,n)=>{try{fs.appendFile(JRN,JSON.stringify({t:Date.now(),id:u.id,a,b:u.sal,wv:u.wv,n:String(n||'').slice(0,60)})+'\n',()=>{})}catch{}};
+const jq=[];const jrn=(u,a,n)=>{try{const o={t:Date.now(),id:u.id,a,b:u.sal,wv:u.wv,n:String(n||'').slice(0,60)};fs.appendFile(JRN,JSON.stringify(o)+'\n',()=>{});if(process.env.UPSTASH_REDIS_REST_URL){jq.push(JSON.stringify(o));if(jq.length>400)jq.splice(0,jq.length-400)}}catch{}};
 const stampOf=t=>new Date(t+7*36e5).toISOString().slice(0,16).replace(/[-:]/g,'').replace('T','-');
 const ledgerOf=()=>{const w={};for(const id in db.users){const u=db.users[id];if(u.sal!==undefined)w[id]=[u.sal,u.wv||0]}return w};
 const snapBody=lite=>{const us={};for(const id in db.users){const x={...db.users[id]};for(const f of HEAVY)delete x[f];if(lite){delete x.data;if(x.stx)x.stx=x.stx.slice(0,20)}us[id]=x}return{v:1,t:Date.now(),lite:!!lite,users:us,mail:db.mail,codes:db.codes,used:db.used,vip:db.vip,prices:db.prices||{},pay:db.pay||{},words:db.words||[],next:db.next,fx:db.fx||null,dly:db.dly||null}};
@@ -250,7 +261,7 @@ const seaDefault=()=>[
  {id:'s_rmd',n:'Spesial Ramadan (perkiraan)',y:2027,m:2,d:8,len:30,mult:1.5,on:1}];
 const seaList=()=>{const c=X15();if(!c.sea)c.sea={on:1,list:seaDefault()};return c.sea};
 const seaNow=()=>{const S=seaList();if(!S.on)return[];const now=Date.now(),y=new Date(now+7*36e5).getUTCFullYear(),o=[];for(const e of S.list){if(!e.on)continue;for(const yy of(e.y?[e.y]:[y-1,y,y+1])){const st=Date.UTC(yy,e.m-1,e.d)-7*36e5,en=st+e.len*864e5;if(st<=now&&en>now)o.push({start:st,end:en,mult:e.mult,label:e.n,id:'auto'})}}return o};
-const me=u=>({...pub(u),adm:isRoot(u)?'root':u.adm||'',email:u.email,bg:u.bg,wall:u.wall,fx:u.fx,sal:bal(u),data:dat(u)});
+const me=u=>({...pub(u),rc:rcMk(u),adm:isRoot(u)?'root':u.adm||'',email:u.email,bg:u.bg,wall:u.wall,fx:u.fx,sal:bal(u),data:dat(u)});
 
 /* ===== VIDEO WALLPAPER (kartu Saldo & Premium) – diatur Owner utama, tampil ke semua pengguna ===== */
 const WPMAX=31457280,wpPend={};
@@ -729,7 +740,7 @@ function h(q,r,b){
   else msg='Belum beruntung hari ini. Coba lagi besok!';
   u.sl={t:Date.now(),l:lab};st.n++;st.c[p.id]=(st.c[p.id]||0)+1;if(p.t!=='none')st.log.unshift({t:Date.now(),u:u.name,id:u.id,l:lab});if(st.log.length>40)st.log.length=40;
   sv();fast();return J(r,200,{ok:1,idx:ch.i,prize:{id:p.id,t:p.t,v:p.v,l:lab},msg,dc:dcOf(u),bal:bal(u),tx:u.stx||[],pl:plInfo(u),next:toMid()})}
- if(c==='hb')return J(r,200,{ok:1,maint:db.maint||'',pl:plInfo(u),adm:isRoot(u)?'root':u.adm||'',pr:ptab(),payv:db.payv||0,wpv:db.wpv||0,sp:spState(u),bal:bal(u),tx:u.stx||[],live:lpub()||null,gift:u.gift||null,ban:isBanned(u)?(u.bu||1):0,ab:banInfo(u)});
+ if(c==='hb')return J(r,200,{ok:1,rc:rcMk(u),maint:db.maint||'',pl:plInfo(u),adm:isRoot(u)?'root':u.adm||'',pr:ptab(),payv:db.payv||0,wpv:db.wpv||0,sp:spState(u),bal:bal(u),tx:u.stx||[],live:lpub()||null,gift:u.gift||null,ban:isBanned(u)?(u.bu||1):0,ab:banInfo(u)});
  if(c==='gift'&&S[2]==='ack'&&m==='POST'){u.gift=null;sv();return J(r,200,{ok:1})}
  /* ===== rute keamanan akun (butuh login) ===== */
  if(c==='security'&&m==='GET'){const cur=(q.headers.authorization||'').slice(7),ss=Object.entries(db.tok).filter(([t,k])=>k.id===u.id&&k.ep===u.ep).map(([t,k])=>({sid:s256(t).toString('hex').slice(0,12),d:k.d||'Perangkat lama',ip:maskIp(k.ip||''),m:k.m||'password',c:k.c,ls:k.ls||k.c,cur:t===cur})).sort((a,b2)=>b2.ls-a.ls).slice(0,20),now=Date.now();
@@ -844,6 +855,11 @@ function h(q,r,b){
    sv();return J(r,200,{ok:1,res,paid,st:st(),tx:u.stx})}
   return ER(r,404,'Tidak ditemukan')}
  if(c==='wallet'){
+  if(S[2]==='restore'&&m==='POST'){if(!WS)return ER(r,403,'Pemulihan saldo belum aktif di server (WALLET_SECRET belum diatur)');const x=rcVer(b.rc);if(!x)return ER(r,400,'Bukti saldo tidak valid');
+   if(x.e!==cr.createHash('sha256').update(String(u.email)).digest('hex').slice(0,24))return ER(r,403,'Bukti saldo ini bukan milik akunmu');
+   if(x.g===epoch())return ER(r,409,'Data server masih utuh, bukti saldo tidak diperlukan');if(Date.now()-x.t>90*864e5)return ER(r,410,'Bukti saldo sudah lebih dari 90 hari');
+   u.rr=u.rr||{};if((u.rr[x.g]||0)>=x.w)return ER(r,409,'Bukti saldo ini sudah pernah dipakai');
+   const a=Math.max(0,Math.min(1e9,Math.floor(+x.s)));u.rr[x.g]=Math.max(1,x.w);if(a>0){const ref='RC'+Date.now().toString(36).toUpperCase()+cr.randomBytes(2).toString('hex').toUpperCase();credit(u,a,'Pemulihan saldo setelah server kehilangan data',ref)}sv();fast();return J(r,200,{ok:1,restored:a,bal:u.sal,tx:u.stx})}
   if(S[2]==='spend'&&m==='POST'){const a=Math.floor(+b.amount);if(!(a>0)||a>1e9)return ER(r,400,'Jumlah tidak valid');if(bal(u)<a)return ER(r,400,'Saldo tidak cukup');u.sal=bal(u)-a;addTx(u,-a,String(b.note||'Pembayaran').slice(0,60));sv();return J(r,200,{ok:1,bal:u.sal,tx:u.stx})}
   if(S[2]==='topup'&&m==='POST'){if(process.env.AUTOTOPUP!=='1')return ER(r,403,'Top up otomatis belum diaktifkan di server. Hubungi admin untuk menambah saldo.');const a=Math.floor(+b.amount);if(!(a>0)||a>1e8)return ER(r,400,'Jumlah tidak valid');credit(u,a,'Top up '+String(b.ref||'').slice(0,20));sv();return J(r,200,{ok:1,bal:u.sal,tx:u.stx})}
   if(S[2]==='buyplan'&&m==='POST'){const id=String(b.plan),pl=PTAB[id];if(!pl)return ER(r,400,'Paket tidak valid');const pe=peff(id),dc=dcOf(u),dp=dc?Math.max(0,Math.floor(pl.p*(1-dc.pct/100))):Infinity,price=Math.min(pe,dp),usedDc=!!dc&&dp<pe;
@@ -985,7 +1001,7 @@ function h(q,r,b){
    sv();const now=Date.now(),act24=new Set(),act7=new Set();for(const t in db.tok){const k=db.tok[t];if(now-(k.c||0)<864e5)act24.add(k.id);if(now-(k.c||0)<7*864e5)act7.add(k.id)}
    let sal=0,own=0,cnt=0,boxes=0;for(const id in db.users){const y=db.users[id];cnt++;sal+=y.sal||0;own+=((y.cs&&y.cs.own)||[]).length;if(y.bx&&y.bx.d===wibDay())boxes+=y.bx.n+y.bx.p}
    const EV=(()=>{const pz=X.box.prizes,tot=pz.reduce((s,p)=>s+p.w,0)||1;return Math.round(pz.reduce((s,p)=>s+(p.t==='sal'?p.w*p.v:0),0)/tot)})();
-   return J(r,200,{shop:X.shop,box:X.box,sea:seaList(),seaNow:seaNow(),ev:EV,stats:{users:cnt,a24:act24.size,a7:act7.size,sal,own,boxes}})}
+   return J(r,200,{wal:{up:!!RU,rc:!!WS,ok:store.walOk||0,err:store.walErr||'',jq:jq.length},shop:X.shop,box:X.box,sea:seaList(),seaNow:seaNow(),ev:EV,stats:{users:cnt,a24:act24.size,a7:act7.size,sal,own,boxes}})}
   if(a==='x14'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const X=X14(),act=String(b.act||'get'),N=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.floor(+v)||0));
    if(act==='g'){const cid=String(b.cid||'').trim().slice(0,200);if(b.on&&!/^[\w-]+\.apps\.googleusercontent\.com$/.test(cid))return ER(r,400,'Client ID harus berakhiran .apps.googleusercontent.com');X.g={on:b.on?1:0,cid};alog(u,'login google',X.g.on?'aktif':'mati')}
    else if(act==='v'){X.v={on:b.on?1:0,max:N(b.max,10000,1e9),pen:N(b.pen,0,50),t:(Array.isArray(b.t)?b.t:[]).slice(0,6).map(x=>({d:N(x.d,1,365),p:N(x.p,0,100)})).filter(x=>x.d>0)};if(!X.v.t.length)X.v.t=[{d:7,p:1}];alog(u,'brankas','atur')}

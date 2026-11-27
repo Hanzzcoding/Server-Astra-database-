@@ -48,7 +48,7 @@ function shardsOf(d){const sh={},us={};
   if(l.data&&Object.keys(l.data).length){sh['astra-u:'+id+':data']=JSON.stringify(l.data);hv.push('data')}delete l.data;
   if(l.stx&&l.stx.length){sh['astra-u:'+id+':stx']=JSON.stringify(l.stx);hv.push('stx')}delete l.stx;l._h=hv;us[id]=l}
  sh['astra-com']=JSON.stringify(d.com,rep);const dmk=Object.keys(d.dm).filter(k=>(d.dm[k]||[]).length);for(const k of dmk)sh['astra-dm:'+k]=JSON.stringify(d.dm[k],rep);
- {const{pay,wp,wpf,spin,spd,...rest}=d;sh['astra-db']=JSON.stringify({...rest,users:us,com:[],dm:{},dmk},rep);const wm={};for(const f in wpSent)if(wpf&&wpf[f])wm[f]=wpSent[f];sh['astra-cfg']=JSON.stringify({prices:d.prices||{},pay:pay||{},pv:d.payv||0,wp:wp||null,wpm:wm,sp:spin||null,spd:spd||null})}return sh}
+ {const{pay,wp,wpf,spin,spd,...rest}=d;sh['astra-db']=JSON.stringify({...rest,users:us,com:[],dm:{},dmk},rep);const wm={};for(const f in wpSent)if(wpf&&wpf[f])wm[f]=wpSent[f];sh['astra-cfg']=JSON.stringify({prices:d.prices||{},pay:pay||{},pv:d.payv||0,wp:wp||null,wpm:wm,wpl:Object.fromEntries(Object.entries(wpf||{}).map(([f,v])=>[f,{n:v.n,m:v.m,src:v.src||''}])),sp:spin||null,spd:spd||null})}return sh}
 const sent={};let needMig=0,busy=0;const store={up:!!process.env.UPSTASH_REDIS_REST_URL,ok:0,err:'',errAt:0,cmds:0,dbKB:0,bootOk:0};
 function writeLocal(){const t=JSON.stringify(db,rep);fs.writeFile(FILE+'.tmp',t,e=>!e&&fs.rename(FILE+'.tmp',FILE,()=>{}))}
 async function wpPush(){let ok=true;
@@ -68,14 +68,23 @@ async function pushUp(){if(!RU||!loaded)return true;let ok=true;if(!await wpPush
  const m=sh['astra-db'];if(sent['astra-db']!==m){try{const r=await rcmd(['SET','astra-db',m]);if(r.error)throw new Error(r.error);sent['astra-db']=m}catch(e){ok=false;{store.err='astra-db: '+e.message;store.errAt=Date.now();console.error('Upstash gagal astra-db',e.message)}}}
  if(ok){needMig=0;store.ok=Date.now();store.err=''}return ok}
 function reconcile(w,src){let n=0;for(const id in w){const u=db.users[id],x=w[id];if(!u||!x)continue;bal(u);if((x[1]||0)>(u.wv||0)){u.sal=Math.max(0,Math.floor(+x[0]||0));u.wv=x[1];if(Array.isArray(x[2])&&x[2].length)u.stx=x[2];n++}}if(n)console.log('Dompet dipulihkan dari '+src+': '+n+' akun');return n}
+const wpHave=f=>{try{return fs.statSync(wpPath(f)).size===((db.wpf||{})[f]||{}).n}catch{return false}};
 async function wpFetch(f,m){const p=wpPath(f);try{if(fs.statSync(p).size===m.n)return}catch{}
- const fd=fs.openSync(p,'w');try{for(let i=0;i<m.c;i+=10){const ks=[];for(let j=i;j<Math.min(m.c,i+10);j++)ks.push(['GET','astra-wpb:'+f+':'+j]);const rr=await rpipe(ks);if(!Array.isArray(rr)||rr.some(x=>!x||x.error||x.result==null))throw new Error('wallpaper potongan gagal dimuat');for(const x of rr)fs.writeSync(fd,Buffer.from(x.result,'base64'))}}finally{fs.closeSync(fd)}
- if(fs.statSync(p).size!==m.n)throw new Error('wallpaper ukuran tidak cocok')}
+ const tp=wpTmp('r'+f);const fd=fs.openSync(tp,'w');try{for(let i=0;i<m.c;i+=3){let rr,err;for(let t=0;t<4;t++){try{const ks=[];for(let j=i;j<Math.min(m.c,i+3);j++)ks.push(['GET','astra-wpb:'+f+':'+j]);rr=await rpipe(ks);if(!Array.isArray(rr)||rr.some(x=>!x||x.error||x.result==null))throw new Error('wallpaper potongan gagal dimuat');err=null;break}catch(e){err=e;await new Promise(z=>setTimeout(z,600*(t+1)))}}
+   if(err)throw err;for(const x of rr)fs.writeSync(fd,Buffer.from(x.result,'base64'))}}catch(e){try{fs.closeSync(fd)}catch{}wpUnl(tp);throw e}
+ fs.closeSync(fd);if(fs.statSync(tp).size!==m.n){wpUnl(tp);throw new Error('wallpaper ukuran tidak cocok')}fs.renameSync(tp,p)}
+const wpHeal={};
+async function wpEnsure(f){const mt=db.wpf&&db.wpf[f];if(!mt)return false;if(wpHave(f))return true;if(wpHeal[f])return false;wpHeal[f]=1;
+ try{const m=wpSent[f];if(m&&RU){try{await wpFetch(f,m)}catch(e){wpErr('pulihkan '+f,e)}}
+  if(!wpHave(f)&&mt.src){try{const o=await wpDl(mt.src,'h'+f);fs.renameSync(wpTmp('h'+f),wpPath(f));mt.n=o.n;mt.m=o.mime;delete wpSent[f];db.wpv=Date.now();sv();console.log('Wallpaper diunduh ulang dari link sumber',f)}catch(e){wpErr('unduh ulang '+f,e)}}}
+ finally{delete wpHeal[f]}return wpHave(f)}
 async function loadCfg(){let c=null;try{const rc=await rcmd(['GET','astra-cfg']);if(rc.error)throw new Error(rc.error);if(rc.result){sent['astra-cfg']=rc.result;c=JSON.parse(rc.result)}}catch(e){console.error('loadCfg:',e.message);return}
  if(!c)return;db.pay=c.pay||{};if(c.pv)db.payv=c.pv;if(c.prices&&Object.keys(c.prices).length&&!Object.keys(db.prices||{}).length)db.prices=c.prices;
  if(c.sp)db.spin=c.sp;if(c.spd)db.spd=c.spd;
  if(c.wp){db.wp=c.wp;db.wpf={};
-  for(const f in (c.wpm||{})){const m=c.wpm[f];await wpFetch(f,m);db.wpf[f]={n:m.n,m:m.m};wpSent[f]=m}
+  for(const f in (c.wpl||{})){const l=c.wpl[f];db.wpf[f]={n:l.n,m:l.m,...(l.src?{src:l.src}:{})}}
+  for(const f in (c.wpm||{})){const m=c.wpm[f];db.wpf[f]=Object.assign({n:m.n,m:m.m},db.wpf[f]||{});wpSent[f]=m;try{await wpFetch(f,m)}catch(e){wpErr('muat '+f,e)}}
+  for(const f in db.wpf)if(!wpHave(f))wpEnsure(f).catch(()=>{});
   for(const f in (c.wpc||{})){if(db.wpf[f])continue;const ks=[];for(let i=0;i<c.wpc[f];i++)ks.push(['GET','astra-wpf:'+f+':'+i]);const rr=await rpipe(ks);if(!Array.isArray(rr)||rr.some(x=>!x||x.error||x.result==null))throw new Error('wallpaper potongan lama gagal dimuat');const mm=/^data:([^;]+);base64,([\s\S]*)$/.exec(rr.map(x=>x.result).join(''));if(!mm)continue;const bf=Buffer.from(mm[2],'base64');fs.writeFileSync(wpPath(f),bf);db.wpf[f]={n:bf.length,m:mm[1]};wpLeg.push([f,c.wpc[f]])}}}
 async function loadUp(){const r=await rcmd(['GET','astra-db']);if(r.error||(r.result===undefined))throw new Error(r.error||'respons Upstash tidak valid');if(!r.result)return;const m=JSON.parse(r.result);sent['astra-db']=r.result;
  const legacy=Array.isArray(m.com)&&m.com.length>0||Object.values(m.users||{}).some(u=>u&&(u.avatar||u.bg||u.wall||(u.data&&Object.keys(u.data).length)))||!m.dmk;
@@ -89,6 +98,7 @@ setInterval(async()=>{if(!dirty||busy)return;busy=1;try{writeLocal();if(RU&&Date
 /* token login: buang yang sudah lama dan batasi per akun supaya data tidak membengkak */
 function pruneTok(){const n=Date.now(),per={};const ks=Object.keys(db.tok).sort((a,b)=>(db.tok[b].c||0)-(db.tok[a].c||0));let ch=0;for(const t of ks){const k=db.tok[t];per[k.id]=(per[k.id]||0)+1;if(n-(k.c||0)>60*864e5||per[k.id]>8||!db.users[k.id]){delete db.tok[t];ch=1}}if(ch)sv()}
 setInterval(pruneTok,36e5);
+setInterval(()=>{try{if(!loaded)return;for(const f in(db.wpf||{}))if(!wpHave(f))wpEnsure(f).catch(()=>{})}catch(e){}},12e4);
 const ph=(p,s)=>cr.scryptSync(p,s,32).toString('hex');
 const J=(r,c,o)=>{r.writeHead(c,{'content-type':'application/json','access-control-allow-origin':'*','access-control-allow-headers':'content-type,authorization,x-mime','access-control-allow-methods':'GET,POST,OPTIONS'});r.end(JSON.stringify(o))};
 const ER=(r,c,e)=>J(r,c,{e});
@@ -232,6 +242,14 @@ const bxState=u=>{const t=wibDay();if(!u.bx||u.bx.d!==t)u.bx={d:t,n:0,p:0};retur
 const bxLabel=p=>p.t==='sal'?'Rp'+(+p.v).toLocaleString('id-ID'):p.t==='pts'?(+p.v)+' poin turnamen':'Item kosmetik acak';
 const bxRoll=u=>{const B=X15().box,pz=B.prizes.filter(p=>p.w>0);const tot=pz.reduce((a,p)=>a+p.w,0);if(!tot)return{t:'sal',v:0};let x=cr.randomInt(tot);let p=pz[0];for(const q of pz){if(x<q.w){p=q;break}x-=q.w}return p};
 const SEED_X15=1;
+const seaDefault=()=>[
+ {id:'s_ny',n:'Pesta Tahun Baru',y:0,m:1,d:1,len:2,mult:3,on:1},
+ {id:'s_17',n:'Merdeka 17 Agustus',y:0,m:8,d:17,len:3,mult:2,on:1},
+ {id:'s_1111',n:'Harbolnas 11.11',y:0,m:11,d:11,len:2,mult:2,on:1},
+ {id:'s_1212',n:'Harbolnas 12.12',y:0,m:12,d:12,len:2,mult:2,on:1},
+ {id:'s_rmd',n:'Spesial Ramadan (perkiraan)',y:2027,m:2,d:8,len:30,mult:1.5,on:1}];
+const seaList=()=>{const c=X15();if(!c.sea)c.sea={on:1,list:seaDefault()};return c.sea};
+const seaNow=()=>{const S=seaList();if(!S.on)return[];const now=Date.now(),y=new Date(now+7*36e5).getUTCFullYear(),o=[];for(const e of S.list){if(!e.on)continue;for(const yy of(e.y?[e.y]:[y-1,y,y+1])){const st=Date.UTC(yy,e.m-1,e.d)-7*36e5,en=st+e.len*864e5;if(st<=now&&en>now)o.push({start:st,end:en,mult:e.mult,label:e.n,id:'auto'})}}return o};
 const me=u=>({...pub(u),adm:isRoot(u)?'root':u.adm||'',email:u.email,bg:u.bg,wall:u.wall,fx:u.fx,sal:bal(u),data:dat(u)});
 
 /* ===== VIDEO WALLPAPER (kartu Saldo & Premium) – diatur Owner utama, tampil ke semua pengguna ===== */
@@ -421,7 +439,7 @@ const fxEv=(u,k,n)=>{n=Math.max(0,Math.min(5000,Math.floor(+n)||0));if(!n)return
  try{fxPts(u,k==='chat'?1:Math.min(5,n))}catch(e){}
  for(const q of(FXK[k]||[k])){m.d[q]=Math.min(1e7,(m.d[q]||0)+n);m.w[q]=Math.min(1e7,(m.w[q]||0)+n);st[q]=Math.min(1e9,(st[q]||0)+n)}sv()};
 const fxMis=u=>{const m=fxM(u);return fxDefs().filter(x=>x.on!==0).map(x=>({id:x.id,npc:x.npc||'',n:x.n,d:x.d.replace(/\d[\d.]*/,x.g),per:x.per,g:x.g,r:x.r,a:x.a,p:Math.min(x.g,(x.per==='d'?m.d:m.w)[x.k]||0),cl:(x.per==='d'?m.cd:m.cw).includes(x.id)}))};
-const fxEvI=()=>{const e=fxCfg().ev,now=Date.now(),w=new Date(wibDay()+'T00:00:00Z').getUTCDay(),wk=!!e.wk&&(w===0||w===6),man=!!e.on&&(!e.until||e.until>now),sc=(X14().s||[]).filter(x=>x.start<=now&&x.end>now).sort((a,b)=>b.mult-a.mult)[0],base=(man||wk)?e.mult:1,act=man||wk||!!sc,useS=!!sc&&sc.mult>=base;return{on:act,mult:act?Math.max(base,sc?sc.mult:1):1,label:useS?sc.label:e.label,until:useS?sc.end:(man?e.until:0),wk:wk&&!man&&!sc}};
+const fxEvI=()=>{const e=fxCfg().ev,now=Date.now(),w=new Date(wibDay()+'T00:00:00Z').getUTCDay(),wk=!!e.wk&&(w===0||w===6),man=!!e.on&&(!e.until||e.until>now),sc=[...(X14().s||[]),...seaNow()].filter(x=>x.start<=now&&x.end>now).sort((a,b)=>b.mult-a.mult)[0],base=(man||wk)?e.mult:1,act=man||wk||!!sc,useS=!!sc&&sc.mult>=base;return{on:act,mult:act?Math.max(base,sc?sc.mult:1):1,label:useS?sc.label:e.label,until:useS?sc.end:(man?e.until:0),wk:wk&&!man&&!sc}};
 const saleOn=()=>{const s=fxCfg().sale;return s.on&&s.end>Date.now()&&(!s.start||s.start<=Date.now())?s:null};
 const dyDays=u=>{const s=new Set(u.dyh||[]);((u.dyc||{}).c||[]).forEach(x=>s.add(x));return s};
 const dyStreak=u=>{const s=dyDays(u);let t=wibDay();if(!s.has(t))t=dyAdd(t,-1);let n=0;while(s.has(t)&&n<999){n++;t=dyAdd(t,-1)}return n};
@@ -529,7 +547,7 @@ function liveText(c,m){const u=c.u,n=Date.now();if(!live||!m)return;
   if(((u.mute&&u.mute>n)||live.mute.has(u.id))&&!isRoot(u))return wsend(c,{t:'warn',b:'Kamu di-mute di live ini'});
   if(!isAdm(u)){if(n-(c.lc||0)<Math.max(1200,(live.lslow||0)*1000))return wsend(c,{t:'warn',b:live.lslow?'Mode lambat: tunggu '+live.lslow+' detik antar komentar':'Pelan-pelan ya'});c.lc=n;const v=mod(b);if(v)return wsend(c,{t:'warn',b:'Komentar ditolak: '+v[1]})}
   lc(u,b)}}
-function lc(u,b){const o={t:'c',id:Date.now()+Math.random(),ts:Date.now(),u:{id:u.id,name:u.name,role:pub(u).role,av:pub(u).av},b};live.cmt.push(o);if(live.cmt.length>60)live.cmt.shift();lcast(o)}
+function lc(u,b){const o={t:'c',id:Date.now()+Math.random(),ts:Date.now(),u:{id:u.id,name:u.name,role:pub(u).role,av:pub(u).av,cs:csView(u)||undefined},b};live.cmt.push(o);if(live.cmt.length>60)live.cmt.shift();lcast(o)}
 function endLive(reason){if(!live)return;const L=live;live=null;const sum={title:L.title,dur:Date.now()-L.t,gifts:L.gifts,peak:L.peak,top:topOf(L),reason};
  db.lastLive={t:L.t,dur:sum.dur,gifts:sum.gifts,peak:sum.peak,title:L.title};sv();
  clients.forEach(c=>{if(c.r==='live')wsend(c,{t:'end',sum:c.host?sum:{title:L.title,reason}})});
@@ -636,7 +654,7 @@ function h(q,r,b){
   const tot=st.size,H={'content-type':pd.mime,'accept-ranges':'bytes','cache-control':'no-store','access-control-allow-origin':'*'},rg=/^bytes=(\d*)-(\d*)$/.exec(q.headers.range||'');let a=0,e=tot-1,code=200;
   if(rg&&(rg[1]||rg[2])){a=rg[1]?+rg[1]:Math.max(0,tot-+rg[2]);e=rg[1]&&rg[2]?Math.min(+rg[2],tot-1):tot-1;if(a>e||a>=tot){r.writeHead(416,{'content-range':'bytes */'+tot});return r.end()}code=206;H['content-range']=`bytes ${a}-${e}/${tot}`}
   H['content-length']=e-a+1;r.writeHead(code,H);const rs=fs.createReadStream(wpTmp(id),{start:a,end:e});rs.on('error',()=>r.destroy());r.on('close',()=>rs.destroy());rs.pipe(r);return}
- if(c==='wpfile'&&m==='GET'){const fid=String(S[2]||'').replace(/[^\w]/g,''),mt=db.wpf&&db.wpf[fid];if(!mt)return ER(r,404,'Tidak ada file');let st;try{st=fs.statSync(wpPath(fid))}catch{return ER(r,404,'File belum siap')}
+ if(c==='wpfile'&&m==='GET'){const fid=String(S[2]||'').replace(/[^\w]/g,''),mt=db.wpf&&db.wpf[fid];if(!mt)return ER(r,404,'Tidak ada file');let st;try{st=fs.statSync(wpPath(fid))}catch{wpEnsure(fid).catch(()=>{});return ER(r,503,'File sedang dipulihkan, coba lagi sebentar')}
   const tot=st.size,H={'content-type':mt.m,'accept-ranges':'bytes','cache-control':'public,max-age=31536000,immutable','access-control-allow-origin':'*'},rg=/^bytes=(\d*)-(\d*)$/.exec(q.headers.range||'');let a=0,e=tot-1,code=200;
   if(rg&&(rg[1]||rg[2])){a=rg[1]?+rg[1]:Math.max(0,tot-+rg[2]);e=rg[1]&&rg[2]?Math.min(+rg[2],tot-1):tot-1;if(a>e||a>=tot){r.writeHead(416,{'content-range':'bytes */'+tot});return r.end()}code=206;H['content-range']=`bytes ${a}-${e}/${tot}`}
   H['content-length']=e-a+1;r.writeHead(code,H);const rs=fs.createReadStream(wpPath(fid),{start:a,end:e});rs.on('error',()=>r.destroy());r.on('close',()=>rs.destroy());rs.pipe(r);return}
@@ -653,7 +671,7 @@ function h(q,r,b){
   if(bal(u)<rd.p)return ER(r,400,'Saldo tidak cukup. Tebus butuh Rp'+rd.p.toLocaleString('id-ID'));
   u.sal=bal(u)-rd.p;addTx(u,-rd.p,'Tebus hari bolong '+d,'TB'+Date.now().toString(36).toUpperCase());const cy=dyCyc(u);cy.c.push(d);u.dyc={s:cy.s,c:cy.c};fxDy(u,d,false);sv();
   return J(r,200,{ok:1,bal:bal(u),tx:u.stx,rd,...dyState(u)})}
- if(c==='fx'&&S[2]==='tour'&&m==='GET'){tourSettle();const cf=X14().t,w=fxWk(),top=tourTop(w),i=top.findIndex(x=>x.id===u.id);return J(r,200,{on:!!cf.on,prizes:cf.p,wk:w,end:Date.parse(dyAdd(w,7)+'T00:00:00Z')-7*36e5,top:top.slice(0,10).map(x=>({n:x.name,v:x.pt.v,me:x.id===u.id})),me:i>=0?{rank:i+1,v:top[i].pt.v}:{rank:0,v:0},last:cf.last||null})}
+ if(c==='fx'&&S[2]==='tour'&&m==='GET'){tourSettle();const cf=X14().t,w=fxWk(),top=tourTop(w),i=top.findIndex(x=>x.id===u.id);return J(r,200,{on:!!cf.on,prizes:cf.p,wk:w,end:Date.parse(dyAdd(w,7)+'T00:00:00Z')-7*36e5,top:top.slice(0,10).map(x=>({n:x.name,v:x.pt.v,me:x.id===u.id,cs:csView(x)||undefined})),me:i>=0?{rank:i+1,v:top[i].pt.v}:{rank:0,v:0},last:cf.last||null})}
  if(c==='fx'){const cf=fxCfg();
   if(S[2]==='me'&&m==='GET'){const sl=saleOn();return J(r,200,{mis:fxMis(u),reset:{d:toMid(),w:toMid()+Math.max(0,6-((new Date(wibDay()+'T00:00:00Z').getUTCDay()+6)%7))*864e5},ref:{code:refCode(u),n:u.rn||0,used:!!u.rb,cfg:cf.ref},badges:fxBdg(u),ttl:u.ttl||'',streak:dyStreak(u),best:dyBest(u),rd:cf.rd,sale:sl?{pct:sl.pct,end:sl.end,label:sl.label}:null,ev:fxEvI(),race:cf.race})}
   if(S[2]==='pull'&&m==='GET'){try{tourSettle()}catch(e){}const an=cf.ann&&cf.ann.until>Date.now()?{id:cf.ann.id,text:cf.ann.text}:null,inb=u.inb||[];{const nw=Date.now();for(const v of(u.vt||[]))if(v.u<=nw&&!v.nt){v.nt=1;inb.push({t:nw,x:'🔐 Brankas "'+(v.nm||'Brankas')+'" sudah jatuh tempo. Cairkan sekarang dan ambil bonusnya.'});u.inb=inb}}if(inb.length){u.inb=[];sv()}return J(r,200,{ann:an,inb,sale:saleOn()?{pct:saleOn().pct,end:saleOn().end,label:saleOn().label}:null,ev:fxEvI()})}
@@ -771,6 +789,25 @@ function h(q,r,b){
  /* ===== REDEEM (semua jenis kode diperiksa di server, sekali pakai) ===== */
  if(c==='redeem'&&m==='POST'){const [st,o]=redeemCode(u,b.code);return J(r,st,o)}
  /* ===== DOMPET ===== */
+ if(c==='wallet'&&S[2]==='req'){const PR=db.preq||(db.preq={}),now=Date.now();
+  for(const k in PR)if(PR[k].exp<now-864e5*7)delete PR[k];
+  const view=(q,id)=>{const o=db.users[q.to]||{};return{id,to:{id:o.id,name:o.name,cs:csView(o)||undefined},amt:q.amt,note:q.note,exp:q.exp,paid:!!q.paid,expired:!q.paid&&q.exp<now,cancel:!!q.cx,mine:q.to===u.id}};
+  if(!S[3]){if(m==='GET')return J(r,200,{list:Object.entries(PR).filter(([k,q])=>q.to===u.id).sort((a,b)=>b[1].t-a[1].t).slice(0,20).map(([k,q])=>view(q,k))});
+   if(m==='POST'){const a=Math.floor(+b.amt),note=String(b.note||'').trim().slice(0,40);if(!(a>=1000))return ER(r,400,'Minimal tagihan Rp1.000');if(a>1e7)return ER(r,400,'Maksimal Rp10.000.000 per tagihan');if(note&&mod(note))return ER(r,403,'Catatan ditolak oleh bot keamanan');
+    if(Object.values(PR).filter(q=>q.to===u.id&&!q.paid&&!q.cx&&q.exp>now).length>=10)return ER(r,429,'Maksimal 10 tagihan aktif');
+    let id;do{id=cr.randomBytes(4).toString('hex').toUpperCase()}while(PR[id]);PR[id]={to:u.id,amt:a,note,t:now,exp:now+864e5,paid:0};sv();return J(r,200,{ok:1,id,exp:PR[id].exp})}}
+  else{const id=String(S[3]).toUpperCase().replace(/[^A-F0-9]/g,''),q=PR[id];if(!q)return ER(r,404,'Tagihan tidak ditemukan');
+   if(!S[4]&&m==='GET')return J(r,200,view(q,id));
+   if(S[4]==='cancel'&&m==='POST'){if(q.to!==u.id)return ER(r,403,'Bukan tagihanmu');if(q.paid)return ER(r,409,'Tagihan sudah dibayar');q.cx=1;sv();return J(r,200,{ok:1})}
+   if(S[4]==='pay'&&m==='POST'){if(q.to===u.id)return ER(r,400,'Tidak bisa membayar tagihan sendiri');if(q.paid)return ER(r,409,'Tagihan ini sudah dibayar');if(q.cx)return ER(r,410,'Tagihan dibatalkan');if(q.exp<now)return ER(r,410,'Tagihan sudah kedaluwarsa');
+    const n=now;u.tr=(u.tr||[]).filter(t=>n-t<6e4);if(u.tr.length>=5)return ER(r,429,'Terlalu sering, tunggu sebentar');{const ve=vpw(u,b.vp);if(ve)return ER(r,403,ve)}
+    const t=db.users[q.to];if(!t)return ER(r,404,'Penerima tidak ditemukan');if(bal(u)<q.amt)return ER(r,400,'Saldo tidak cukup');
+    q.paid=n;q.by=u.id;const ref='RQ'+n.toString(36).toUpperCase()+cr.randomBytes(2).toString('hex').toUpperCase();u.tr.push(n);
+    u.sal=bal(u)-q.amt;addTx(u,-q.amt,'Bayar tagihan '+t.name+' (ID '+t.id+')'+(q.note?' · '+q.note:''),ref);
+    credit(t,q.amt,'Tagihan dibayar oleh '+u.name+' (ID '+u.id+')'+(q.note?' · '+q.note:''),ref);(t.inb=t.inb||[]).push({t:n,x:u.name+' membayar tagihanmu Rp'+q.amt.toLocaleString('id-ID')+(q.note?' ('+q.note+')':'')});sv();
+    return J(r,200,{ok:1,ref,bal:u.sal,tx:u.stx,amt:q.amt,to:{id:t.id,name:t.name}})}
+   return ER(r,404,'Tidak ditemukan')}
+  return ER(r,404,'Tidak ditemukan')}
  if(c==='wallet'&&S[2]==='vault'){const cf=X14().v;
   if(m==='GET')return J(r,200,{go:u.gOnly?1:0,on:!!cf.on,max:cf.max,pen:cf.pen,t:cf.t,list:vtList(u),locked:vtLocked(u),bal:bal(u),now:Date.now()});
   if(m==='POST'&&S[3]==='add'){if(!cf.on)return ER(r,403,'Brankas sedang dimatikan');if(!u.gOnly){const ve=vpw(u,b.vp);if(ve)return ER(r,403,ve)}
@@ -838,7 +875,7 @@ function h(q,r,b){
   if(f==='on')L=L.filter(y=>y.on);else if(f==='off')L=L.filter(y=>!y.on);
   if(qq)L=L.filter(y=>y.x.id===qq||(y.x.name||'').toLowerCase().includes(qq));
   L.sort((a,b)=>(b.on-a.on)||((seen[b.x.id]||0)-(seen[a.x.id]||0))||(a.x.name||'').localeCompare(b.x.name||''));
-  return J(r,200,{list:L.slice(off,off+lim).map(y=>{const p=pub(y.x);return{id:p.id,name:p.name,role:p.role,av:p.av,on:y.on,seen:y.on?0:(seen[y.x.id]||0)}}),total:L.length,count:tot})}
+  return J(r,200,{list:L.slice(off,off+lim).map(y=>{const p=pub(y.x);return{id:p.id,name:p.name,role:p.role,av:p.av,cs:p.cs,on:y.on,seen:y.on?0:(seen[y.x.id]||0)}}),total:L.length,count:tot})}
  /* ===== ADMIN ===== */
  if(c==='admin'&&m==='POST'){
   const a=S.slice(2).join('/');
@@ -905,7 +942,7 @@ function h(q,r,b){
   if(a==='wpfetch'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');if(wpBusy)return ER(r,429,'Masih mengunduh video lain, tunggu sebentar');
    const id=cr.randomBytes(8).toString('hex'),now=Date.now();for(const f in wpPend)if(now-wpPend[f].t>18e5){wpUnl(wpTmp(f));delete wpPend[f]}
    const ks=Object.keys(wpPend);while(ks.length>=2){const f=ks.shift();wpUnl(wpTmp(f));delete wpPend[f]}
-   wpBusy=1;wpDl(String(b.url||'').trim(),id).then(o=>{wpPend[id]={t:Date.now(),n:o.n,total:o.n,mime:o.mime,done:1};J(r,200,{ok:1,fid:id,size:o.n,mime:o.mime,name:o.name})}).catch(e=>ER(r,400,e.message||'Gagal mengunduh link')).finally(()=>{wpBusy=0});return}
+   wpBusy=1;wpDl(String(b.url||'').trim(),id).then(o=>{wpPend[id]={t:Date.now(),n:o.n,total:o.n,mime:o.mime,done:1,src:String(b.url||'').trim().slice(0,2000)};J(r,200,{ok:1,fid:id,size:o.n,mime:o.mime,name:o.name})}).catch(e=>ER(r,400,e.message||'Gagal mengunduh link')).finally(()=>{wpBusy=0});return}
   if(a==='gm'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const cf=GMC();
    if(b.act==='set'){cf.on=b.on?1:0;cf.mul=Math.min(10,Math.max(.1,+b.mul||1));sv();if(!cf.on)gClients().forEach(c=>{wsend(c,{t:'off',b:'Brohaven ditutup oleh Owner'});try{c.sock.end()}catch{}});alog(u,'brohaven',cf.on?'dibuka x'+cf.mul:'ditutup')}
    if(b.act==='top'){const L=(Array.isArray(b.top)?b.top:[]).slice(0,8).map(x=>[Math.floor(+x[0]),Math.floor(+x[1])]);if(!L.length||L.some(x=>!(x[0]>=1&&x[0]<=1e7&&x[1]>=100&&x[1]<=1e7)))return ER(r,400,'Paket tidak valid: koin 1-10.000.000, harga Rp100-10.000.000');cf.top=L;sv();alog(u,'brohaven','paket top up '+L.length)}
@@ -940,12 +977,15 @@ function h(q,r,b){
    else if(act==='idel'){X.shop.items=X.shop.items.filter(x=>x.id!==String(b.id||''));alog(u,'hapus item',b.id)}
    else if(act==='box'){X.box.on=b.on?1:0;X.box.free=N(b.free,0,10);X.box.cost=N(b.cost,100,1000000);X.box.maxPaid=N(b.maxPaid,0,100);alog(u,'kotak misteri',X.box.on?'aktif':'mati')}
    else if(act==='bprize'){const L=(Array.isArray(b.prizes)?b.prizes:[]).slice(0,12).map(p=>({w:N(p.w,0,1000),t:['sal','pts','item'].includes(p.t)?p.t:'sal',v:p.t==='item'?'':N(p.v,0,100000000)})).filter(p=>p.w>0);if(!L.length)return ER(r,400,'Minimal satu hadiah');X.box.prizes=L;alog(u,'hadiah kotak','')}
+   else if(act==='sadd'){const L=seaList();const n=String(b.n||'').trim().slice(0,32);if(!n)return ER(r,400,'Nama event wajib');if(L.list.length>=30)return ER(r,400,'Maksimal 30 event musiman');L.list.push({id:'s'+Date.now().toString(36),n,y:N(b.y,0,2100),m:N(b.m,1,12),d:N(b.d,1,31),len:N(b.len,1,60)||1,mult:Math.max(1.1,Math.min(10,+b.mult||2)),on:1});alog(u,'event musiman',n)}
+   else if(act==='sset'){const L=seaList();if(b.all!=null)L.on=b.all?1:0;const e=L.list.find(x=>x.id===String(b.id||''));if(e){if(b.on!=null)e.on=b.on?1:0;if(b.mult!=null)e.mult=Math.max(1.1,Math.min(10,+b.mult||e.mult));if(b.len!=null)e.len=N(b.len,1,60)||1}alog(u,'edit event musiman','')}
+   else if(act==='sdel'){const L=seaList();L.list=L.list.filter(x=>x.id!==String(b.id||''));alog(u,'hapus event musiman','')}
    else if(act==='stats'||act==='get'){}
    else return ER(r,400,'Aksi tidak dikenal');
    sv();const now=Date.now(),act24=new Set(),act7=new Set();for(const t in db.tok){const k=db.tok[t];if(now-(k.c||0)<864e5)act24.add(k.id);if(now-(k.c||0)<7*864e5)act7.add(k.id)}
    let sal=0,own=0,cnt=0,boxes=0;for(const id in db.users){const y=db.users[id];cnt++;sal+=y.sal||0;own+=((y.cs&&y.cs.own)||[]).length;if(y.bx&&y.bx.d===wibDay())boxes+=y.bx.n+y.bx.p}
    const EV=(()=>{const pz=X.box.prizes,tot=pz.reduce((s,p)=>s+p.w,0)||1;return Math.round(pz.reduce((s,p)=>s+(p.t==='sal'?p.w*p.v:0),0)/tot)})();
-   return J(r,200,{shop:X.shop,box:X.box,ev:EV,stats:{users:cnt,a24:act24.size,a7:act7.size,sal,own,boxes}})}
+   return J(r,200,{shop:X.shop,box:X.box,sea:seaList(),seaNow:seaNow(),ev:EV,stats:{users:cnt,a24:act24.size,a7:act7.size,sal,own,boxes}})}
   if(a==='x14'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const X=X14(),act=String(b.act||'get'),N=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.floor(+v)||0));
    if(act==='g'){const cid=String(b.cid||'').trim().slice(0,200);if(b.on&&!/^[\w-]+\.apps\.googleusercontent\.com$/.test(cid))return ER(r,400,'Client ID harus berakhiran .apps.googleusercontent.com');X.g={on:b.on?1:0,cid};alog(u,'login google',X.g.on?'aktif':'mati')}
    else if(act==='v'){X.v={on:b.on?1:0,max:N(b.max,10000,1e9),pen:N(b.pen,0,50),t:(Array.isArray(b.t)?b.t:[]).slice(0,6).map(x=>({d:N(x.d,1,365),p:N(x.p,0,100)})).filter(x=>x.d>0)};if(!X.v.t.length)X.v.t=[{d:7,p:1}];alog(u,'brankas','atur')}
@@ -983,11 +1023,18 @@ function h(q,r,b){
    if(b.act==='clear'){db.spd=null;sv()}
    const st=spStat();return J(r,200,{cfg:spView(true),stat:{d:st.d,n:st.n,bal:st.bal,c:st.c,log:st.log.slice(0,20)},users:Object.values(db.users).filter(x=>x.sp===st.d).length})}
   if(a==='wallpaper'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');
+   if(b.act==='status'||b.act==='resync'||b.act==='verify'){const act=b.act;
+    (async()=>{
+     if(act==='resync'){for(const f in(db.wpf||{}))await wpEnsure(f);for(const f in wpSent)delete wpSent[f];sv();try{await pushUp()}catch(e){wpErr('resync',e)}}
+     const files=[];for(const f in(db.wpf||{})){const v=db.wpf[f],o={id:f,n:v.n,disk:wpHave(f),cloud:!!wpSent[f],src:!!v.src};
+      if(act==='verify'&&RU&&wpSent[f]){try{const m=wpSent[f],ks=[];for(let i=0;i<m.c;i++)ks.push(['STRLEN','astra-wpb:'+f+':'+i]);let good=true;for(let i=0;i<ks.length;i+=20){const rr=await rpipe(ks.slice(i,i+20));rr.forEach((x,k)=>{const idx=i+k,raw=idx<m.c-1?WPRAW:m.n-(m.c-1)*WPRAW;if(!x||x.result!==4*Math.ceil(raw/3))good=false})}o.cloudOk=good}catch(e){o.cloudOk=false}}
+      files.push(o)}
+     return{up:!!RU,ok:store.ok,err:store.err,errAt:store.errAt,files}})().then(o=>J(r,200,o)).catch(e=>ER(r,500,e.message||'Gagal'));return}
    if(b.act==='get')return J(r,200,{wp:wpPub(),v:db.wpv||0,files:Object.fromEntries(Object.entries(db.wpf||{}).map(([k,v])=>[k,v.n]))});
    if(b.act==='reset'){for(const f in (db.wpf||{}))wpUnl(wpPath(f));db.wp=null;db.wpf={};db.wpv=Date.now();sv();alog(u,'wallpaper','kembali ke bawaan');return J(r,200,{ok:1,wp:null,v:db.wpv})}
    const old=db.wp||{},nf=Object.assign({},db.wpf||{}),mk=(o,od)=>{if(!o||o.k===''||o.k==null)return null;
     if(o.k==='file'&&o.file)return'bad';
-    if(o.k==='file'&&o.fid&&wpPend[o.fid]&&wpPend[o.fid].done){const pd=wpPend[o.fid];nf[o.fid]={n:pd.n,m:pd.mime,tmp:1};return wpSlot({...o,mime:pd.mime})}
+    if(o.k==='file'&&o.fid&&wpPend[o.fid]&&wpPend[o.fid].done){const pd=wpPend[o.fid];nf[o.fid]={n:pd.n,m:pd.mime,tmp:1,src:pd.src||''};return wpSlot({...o,mime:pd.mime})}
     if(o.k==='file'&&!(o.fid&&nf[o.fid]))return'nofile';return wpSlot(o,od)};
    const A=mk(b.a,old.a),B=b.mode==='split'?mk(b.b,old.b):null;
    if(A==='bad'||B==='bad')return ER(r,400,'File harus video MP4/WebM/MOV atau gambar PNG/JPG/WebP/GIF');if(A==='big'||B==='big')return ER(r,413,'File terlalu besar. Pangkas/kompres dulu atau pakai link.');

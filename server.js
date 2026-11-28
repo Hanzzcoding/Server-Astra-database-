@@ -567,6 +567,99 @@ function endLive(reason){if(!live)return;const L=live;live=null;const sum={title
 setInterval(()=>{if(!live)return;const n=Date.now(),v=liveV().length;live.peak=Math.max(live.peak,v);lcast({t:'v',n:v,g:live.gifts,top:topOf(live)});
  if(live.hostGone&&n-live.hostGone>45000)endLive('Siaran terputus');else if(!live.hostGone&&!clients.size)endLive('Siaran berhenti');else if(n-live.t>8*36e5)endLive('Durasi maksimum 8 jam tercapai');
  else if(!live.kind&&n-live.t>120000)endLive('Host tidak memulai siaran')},3000);
+/* ===== ONTEL RIDER ===== */
+const OTC=()=>db.otc||(db.otc={on:1,mul:1,cap:6000});
+const OPRM={fn3:300,fn4:600,tx2:350,tx4:400,tx5:350,tx6:500,tx7:250,ft3:300,ft4:250,tr3:150,ac5:200,ac7:300,ac8:100,ac9:120};
+const ODB={ft:0,fc:'#1d1d1f',c2:'#d9b44a',fn:2,tx:0,rc:'#cfd3d8',tr:0,sd:0,sc:'#5a3a22',hb:0,gc:'#2a2a2a',ac:19,dc:0,dcc:'#ffffff',nm:'',wh:0};
+const ODR={sk:2,hr:0,hc:0,ht:0,hcl:'#222222',ou:0,oc:'#2f6fdb',pt:0,pc:'#2b2f3a',sh:1,sc:'#f2f2f2',ra:0,bd:1};
+const OSK=[
+ ['klasik','Ontel Klasik Hitam','biasa',0,{ft:0,fc:'#1d1d1f',c2:'#d9b44a',fn:2,ac:19}],
+ ['tentara','Ontel Hijau Tentara','biasa',0,{ft:0,fc:'#3d4a2a',c2:'#8a7a3a',fn:0,ac:19,tr:0}],
+ ['jengkired','Jengki Merah','biasa',0,{ft:2,fc:'#c4262e',c2:'#f2f2f2',fn:2,dc:1,dcc:'#f2f2f2',ac:3,sd:1,sc:'#222222'}],
+ ['kumbang','Kumbang Biru','biasa',0,{ft:0,fc:'#1f3f7a',c2:'#e0e0e0',fn:2,ac:19,tr:1}],
+ ['bmxjingga','BMX Oranye','biasa',0,{ft:4,fc:'#e0572a',c2:'#111111',fn:1,hb:3,ac:0,sd:3,sc:'#111111',tr:0}],
+ ['fixputih','Fixie Putih','biasa',0,{ft:5,fc:'#f2f2f2',c2:'#d1342a',fn:2,hb:1,ac:0,sd:1,sc:'#222222',tr:1}],
+ ['wanita','Ontel Wanita Tosca','biasa',120,{ft:1,fc:'#2fb5a6',c2:'#f2f2f2',fn:2,ac:23,tr:1,sc:'#f2f2f2'}],
+ ['pink','Ontel Pink Manis','biasa',150,{ft:1,fc:'#e0508a',c2:'#f2f2f2',fn:2,ac:23,dc:7,dcc:'#ffffff',sc:'#f2f2f2'}],
+ ['kawung','Batik Kawung','langka',400,{ft:0,fc:'#6a3a1c',c2:'#e8c88a',fn:2,tx:1,ac:19,sc:'#3a2410'}],
+ ['kuning','Lowrider Kuning','langka',450,{ft:3,fc:'#f2c200',c2:'#111111',fn:2,hb:4,sd:2,sc:'#111111',ac:0,tr:1}],
+ ['hijaudaun','Jengki Hijau Daun','langka',380,{ft:2,fc:'#2e8a4c',c2:'#f2e8c0',fn:1,dc:1,dcc:'#f2e8c0',ac:3,tr:1}],
+ ['kopi','Ontel Dutch Coklat','langka',500,{ft:0,fc:'#5a3a22',c2:'#e8d4a8',fn:1,ac:27,tr:2,sc:'#c08a50',gc:'#7a4a22'}],
+ ['stealth','Hitam Doff Stealth','langka',550,{ft:5,fc:'#141414',c2:'#2a2a2a',fn:0,hb:2,ac:0,rc:'#222222',sd:1,sc:'#111111'}],
+ ['biru','Biru Laut Metalik','epik',900,{ft:0,fc:'#1c5cc8',c2:'#cfe3ff',fn:3,ac:19,tr:1}],
+ ['merahputih','Merah Putih 17-an','epik',1000,{ft:0,fc:'#d1202a',c2:'#ffffff',fn:2,dc:5,ac:51,tr:1,sc:'#8a1018'}],
+ ['parang','Batik Parang Sultan','epik',1100,{ft:0,fc:'#3a2410',c2:'#e0b868',fn:2,tx:2,ac:19,sc:'#e0b868'}],
+ ['karbon','Karbon Balap','epik',1200,{ft:5,fc:'#202226',c2:'#ff3a2a',fn:2,tx:4,hb:2,ac:0,rc:'#ff3a2a',sd:1,sc:'#111111'}],
+ ['api','Api Jalanan','epik',1300,{ft:4,fc:'#111111',c2:'#ff6a00',fn:2,tx:6,hb:3,ac:0,sd:3,sc:'#ff6a00'}],
+ ['catur','Pasar Malam Catur','epik',900,{ft:2,fc:'#f2f2f2',c2:'#111111',fn:2,tx:7,ac:3}],
+ ['loreng','Safari Loreng','epik',1000,{ft:0,fc:'#566b3a',c2:'#2e3a1e',fn:0,tx:5,ac:19}],
+ ['neon','Neon Malam','legenda',2500,{ft:5,fc:'#0c0c14',c2:'#25f0ff',fn:3,hb:2,ac:128+8*0,dc:4,dcc:'#25f0ff',rc:'#25f0ff',sd:1,sc:'#25f0ff'}],
+ ['krom','Krom Perak Mengkilap','legenda',3000,{ft:0,fc:'#e8ecf0',c2:'#aab2ba',fn:4,ac:19,tr:1,rc:'#ffffff'}],
+ ['emas','Ontel Emas Sultan','legenda',4500,{ft:0,fc:'#e8b830',c2:'#fff0b0',fn:4,ac:147,tr:2,sc:'#5a2a10',dc:9,dcc:'#7a1f1f',gc:'#5a2a10'}],
+ ['kerajaan','Sepeda Kerajaan','legenda',5000,{ft:3,fc:'#4a1d8a',c2:'#ffd24a',fn:3,tx:1,hb:4,sd:2,sc:'#ffd24a',dc:3,dcc:'#ffd24a',ac:0,tr:1}]];
+const OLK=[
+ ['anakkota','Anak Kota','biasa',0,{sk:2,hr:1,hc:0,ht:0,ou:0,oc:'#2f6fdb',pt:0,pc:'#2b2f3a',sh:1,sc:'#f2f2f2'}],
+ ['pelajar','Si Pelajar','biasa',0,{sk:3,hr:0,ht:0,ou:4,oc:'#f2f2f2',pt:0,pc:'#b0202a',sh:1,sc:'#f2f2f2',ra:8}],
+ ['petani','Pak Tani','biasa',0,{sk:5,hr:6,ht:3,ou:0,oc:'#6a7a3a',pt:1,pc:'#4a3a2a',sh:0,sc:'#444444',bd:2}],
+ ['kang','Kang Ronda','biasa',100,{sk:4,hr:0,ht:2,ou:0,oc:'#e0e0e0',pt:2,pc:'#2a4a8a',sh:0,sc:'#444444'}],
+ ['haji','Pak Haji','langka',300,{sk:3,hr:6,ht:2,ou:5,oc:'#f2f2f2',pt:2,pc:'#1f5a3a',sh:0,sc:'#444444',bd:2}],
+ ['hijab','Mbak Hijab','langka',300,{sk:2,hr:0,ht:8,hcl:'#e0508a',ou:5,oc:'#e0508a',pt:3,pc:'#6a2a50',sh:1,sc:'#f2f2f2',bd:0}],
+ ['ojol','Mas Ojol','langka',350,{sk:3,hr:0,ht:1,hcl:'#1f8a4c',ou:6,oc:'#1f8a4c',pt:0,pc:'#222222',sh:1,sc:'#222222',ra:2}],
+ ['skate','Anak Skate','langka',400,{sk:2,hr:7,hc:7,ht:5,hcl:'#e0572a',ou:7,oc:'#222222',pt:0,pc:'#4a5a6a',sh:1,sc:'#e0572a'}],
+ ['batik','Seniman Batik','epik',700,{sk:3,hr:2,hc:0,ht:6,hcl:'#6a3a1c',ou:2,oc:'#7a3a1c',pt:0,pc:'#222222',sh:2,sc:'#222222',ra:1}],
+ ['pro','Pesepeda Pro','epik',800,{sk:2,hr:0,ht:1,hcl:'#ff3a2a',ou:1,oc:'#ff3a2a',pt:1,pc:'#111111',sh:1,sc:'#ffffff',ra:33,bd:0}],
+ ['pejuang','Pejuang 17an','epik',900,{sk:3,hr:1,ht:4,hcl:'#d1202a',ou:0,oc:'#ffffff',pt:0,pc:'#d1202a',sh:1,sc:'#ffffff',ra:4}],
+ ['sultan','Sultan Jawa','legenda',2000,{sk:2,hr:0,ht:6,hcl:'#3a2410',ou:2,oc:'#2a1a0a',pt:2,pc:'#e0b868',sh:2,sc:'#111111',ra:0}]];
+const mkC=(arr,base,k)=>arr.map(x=>({id:x[0],n:x[1],r:x[2],p:x[3],[k]:Object.assign({},base,x[4])}));
+const OCAT_PUB={skins:mkC(OSK,ODB,'b'),looks:mkC(OLK,ODR,'rd')};
+const hexOK=v=>typeof v==='string'&&/^#[0-9a-fA-F]{6}$/.test(v);
+const iN=(v,lo,hi,d)=>{v=Math.floor(+v);return v>=lo&&v<=hi?v:d};
+function otImpl(b){const k=[];for(const[a,key]of[['fn','fn'],['tx','tx'],['ft','ft'],['tr','tr']]){if(OPRM[key+b[a]])k.push(key+b[a])}for(let i=0;i<10;i++)if(b.ac&(1<<i)&&OPRM['ac'+i])k.push('ac'+i);return k}
+function otClean(b,r,own){b=b||{};r=r||{};const B={ft:iN(b.ft,0,5,0),fn:iN(b.fn,0,4,2),tx:iN(b.tx,0,7,0),tr:iN(b.tr,0,3,0),sd:iN(b.sd,0,3,0),hb:iN(b.hb,0,4,0),ac:iN(b.ac,0,1023,0),dc:iN(b.dc,0,9,0),wh:0};
+ for(const k of['fc','c2','rc','sc','gc','dcc'])B[k]=hexOK(b[k])?b[k].toLowerCase():ODB[k];B.nm=String(b.nm||'').toUpperCase().replace(/[^A-Z0-9 ]/g,'').slice(0,10);
+ const R={sk:iN(r.sk,0,7,2),hr:iN(r.hr,0,7,0),hc:iN(r.hc,0,7,0),ht:iN(r.ht,0,8,0),ou:iN(r.ou,0,7,0),pt:iN(r.pt,0,3,0),sh:iN(r.sh,0,3,1),ra:iN(r.ra,0,63,0),bd:iN(r.bd,0,2,1)};
+ for(const k of['hcl','oc','pc','sc'])R[k]=hexOK(r[k])?r[k].toLowerCase():ODR[k];
+ for(const k of otImpl(B))if(!own.includes(k))throw new Error('Item premium belum dibeli: '+k.toUpperCase()+' (harga '+OPRM[k]+' koin)');
+ return{b:B,r:R}}
+const otOf=u=>{if(!u.ot)u.ot={c:100,own:[],cur:{b:Object.assign({},ODB),r:Object.assign({},ODR)},sl:[],st:{score:0,coins:0,races:0,rb:{},dist:0},hr:{t:0,c:0},rr:{d:'',n:0}};return u.ot};
+const otPub=u=>{const o=otOf(u);return{n:u.name,c:o.c,own:o.own,cur:o.cur,sl:o.sl,st:o.st}};
+const otClients=()=>[...clients].filter(c=>c.r==='ont'&&c.o);
+function otCap(o,a){const cf=OTC(),hr=Math.floor(Date.now()/36e5);if(!o.hr||o.hr.t!==hr)o.hr={t:hr,c:0};a=Math.round(a*(cf.mul||1)*fxEvI().mult);const room=Math.max(0,(cf.cap||6000)-o.hr.c);a=Math.min(a,room);o.hr.c+=a;return a}
+function otRefresh(u){otClients().forEach(c=>{if(c.u.id===u.id)c.o.known=new Set();else c.o.known.delete(u.id)})}
+const OTR={kota:{len:480,rw:260},raya:{len:600,rw:320},gp:{len:2160,rw:900}};
+let otLb={t:0,v:{}};
+function otTop(k){if(Date.now()-otLb.t>30000){otLb={t:Date.now(),v:{}}}if(otLb.v[k])return otLb.v[k];const arr=[];for(const id in db.users){const u=db.users[id],o=u.ot;if(!o||isAB(u))continue;const v=k==='coin'?o.st.coins:k==='score'?o.st.score:(o.st.rb&&o.st.rb.raya);if(!v)continue;arr.push({id,n:u.name,v})}arr.sort((a,b)=>k==='race'?a.v-b.v:b.v-a.v);return otLb.v[k]=arr.slice(0,15)}
+function otRoute(r,u,S,m,b){const cf=OTC();if(!cf.on&&!isRoot(u))return ER(r,403,'Ontel Rider sedang ditutup Owner');const o=otOf(u),sub=S[2],now=Date.now();
+ if(sub==='me'&&m==='GET')return J(r,200,{on:!!cf.on,me:otPub(u),cat:OCAT_PUB,prm:OPRM,n:otClients().length});
+ if(sub==='save'&&m==='POST'){let cl;try{cl=otClean(b.b,b.r,o.own)}catch(e){return ER(r,400,e.message)}o.cur=cl;sv();otRefresh(u);return J(r,200,{ok:1,me:otPub(u)})}
+ if(sub==='slot'&&m==='POST'){const i=iN(b.i,0,5,-1);if(i<0)return ER(r,400,'Slot tidak valid');let cl;try{cl=otClean(b.b,b.r,o.own)}catch(e){return ER(r,400,e.message)}o.sl[i]={n:String(b.n||'Rancangan').replace(/[<>]/g,'').slice(0,18),b:cl.b,r:cl.r};for(let k=0;k<6;k++)if(!o.sl[k])o.sl[k]=null;sv();return J(r,200,{ok:1,me:otPub(u)})}
+ if(sub==='buy'&&m==='POST'){const k=String(b.k),id=String(b.id||'');let price=0,add=[id],nm='';
+  if(k==='pm'){if(!OPRM[id])return ER(r,400,'Item tidak ada');price=OPRM[id]}
+  else if(k==='sk'||k==='lk'){const it=(k==='sk'?OSK:OLK).find(x=>k+'_'+x[0]===id);if(!it)return ER(r,400,'Item tidak ada');price=it[3];if(k==='sk')add=add.concat(otImpl(Object.assign({},ODB,it[4])))}
+  else return ER(r,400,'Jenis tidak valid');
+  if(o.own.includes(id))return ER(r,400,'Sudah kamu miliki');if(o.c<price)return ER(r,400,'Koin ontel kurang. Butuh '+price+', punya '+o.c);o.c-=price;for(const a of add)if(!o.own.includes(a))o.own.push(a);sv();return J(r,200,{ok:1,me:otPub(u)})}
+ if(sub==='earn'&&m==='POST'){const el=Math.max(1,(now-(o._el||now-10000))/1e3);o._el=now;let coin=iN(b.coin,0,80,0),sc=iN(b.score,0,6000,0);coin=Math.min(coin,Math.floor(el*1.4)+10);sc=Math.min(sc,Math.floor(el*80)+250);let pay=otCap(o,coin);const sp=otCap(o,Math.min(150,Math.floor(sc/45)));pay+=sp;
+  o.c+=pay;o.st.coins+=pay;o.st.score+=sc;o.st.dist+=Math.min(3000,Math.max(0,Math.floor(+b.dist)||0));sv();return J(r,200,{ok:1,pay,me:otPub(u)})}
+ if(sub==='race'&&m==='POST'){const R=OTR[String(b.id)];if(!R)return ER(r,400,'Balapan tidak ada');const t=Math.round(+b.t*10)/10,pos=iN(b.pos,1,6,6);if(!(t>0))return ER(r,400,'Data tidak valid');if(t<R.len/11.5)return ER(r,400,'Waktu tidak masuk akal');if(now-(o._rl||0)<20000)return ER(r,429,'Tunggu sebentar sebelum balapan lagi');o._rl=now;
+  const dk=wibDay();if(!o.rr||o.rr.d!==dk)o.rr={d:dk,n:0};let pay=0;if(o.rr.n<10){o.rr.n++;pay=otCap(o,Math.round(R.rw*[1,.6,.4,.2,.1,.05][pos-1]))}o.c+=pay;o.st.coins+=pay;o.st.races++;let pb=false;if(!o.st.rb)o.st.rb={};if(!o.st.rb[b.id]||t<o.st.rb[b.id]){o.st.rb[b.id]=t;pb=true}sv();return J(r,200,{ok:1,pay,pb,me:otPub(u)})}
+ if(sub==='top'&&m==='GET'){const k=['coin','score','race'].includes(S[3])?S[3]:'coin';return J(r,200,{k,top:otTop(k).map(x=>({n:x.n,v:x.v,me:x.id===u.id}))})}
+ return ER(r,404,'Tidak ditemukan')}
+/* WS */
+function otJoin(c){const u=c.u;if(!OTC().on){wsend(c,{t:'off',b:'Ontel Rider sedang ditutup Owner'});setTimeout(()=>{try{c.sock.end()}catch{}},200);return}
+ if(isAB(u)){wsend(c,{t:'off',b:'Kamu tidak bisa masuk sekarang'});setTimeout(()=>{try{c.sock.end()}catch{}},200);return}
+ clients.forEach(o=>{if(o!==c&&o.r==='ont'&&o.u.id===u.id){wsend(o,{t:'off',b:'Akunmu masuk dari perangkat lain'});try{o.sock.end()}catch{}}});
+ c.o={x:60,y:0,z:-30,h:0,p:0,ro:0,wr:0,cr:0,st:0,em:0,emt:0,sd:0,known:new Set(),ts:0,lc:0};wsend(c,{t:'hi',id:u.id,n:otClients().length})}
+function otLeft(c){if(!c.o)return;otClients().forEach(o=>{if(o!==c)wsend(o,{t:'lf',id:c.u.id})})}
+const ocl=(v,lo,hi)=>{v=+v;return Number.isFinite(v)?Math.max(lo,Math.min(hi,v)):0};
+function otMsg(c,m){const u=c.u,o=c.o;if(!o||!m||typeof m.t!=='string')return;const now=Date.now();
+ if(m.t==='s'&&Array.isArray(m.p)){if(now-o.ts<60)return;o.ts=now;const p=m.p;o.x=ocl(p[0],-420,420);o.y=ocl(p[1],-5,60);o.z=ocl(p[2],-420,420);o.h=ocl(p[3],-50,50);o.p=ocl(p[4],-7,7);o.ro=ocl(p[5],-7,7);o.wr=ocl(p[6],-7,7);o.cr=ocl(p[7],-7,7);o.st=ocl(p[8],-1,1);o.em=iN(p[9],0,40,0);o.emt=ocl(p[10],0,30);o.sd=ocl(p[11],0,1)}
+ else if(m.t==='who'){const t=otClients().find(x=>x.u.id===String(m.id));if(t){const ot=otOf(t.u);wsend(c,{t:'pl',id:t.u.id,n:t.u.name,b:ot.cur.b,r:ot.cur.r,lv:Math.floor(Math.sqrt((ot.st.score||0)/120))+1,rl:isRoot(t.u)?1:0})}}
+ else if(m.t==='cfg'){otRefresh(u)}
+ else if(m.t==='ch'){if(now-o.lc<1200)return;o.lc=now;const tx=String(m.m||'').replace(/\s+/g,' ').replace(/[<>]/g,'').trim().slice(0,60);if(!tx)return;otClients().forEach(x=>wsend(x,{t:'ch',id:u.id,n:u.name,m:tx}))}
+ else if(m.t==='bell'){if(now-(o.lb||0)<800)return;o.lb=now;otClients().forEach(x=>{if(x!==c&&Math.hypot(x.o.x-o.x,x.o.z-o.z)<60)wsend(x,{t:'bell',id:u.id})})}}
+setInterval(()=>{const L=otClients();if(!L.length)return;const r2=v=>Math.round(v*100)/100;for(const c of L){const near=[];for(const x of L){if(x===c)continue;const d=Math.hypot(x.o.x-c.o.x,x.o.z-c.o.z);if(d<240)near.push([d,x])}near.sort((a,b)=>a[0]-b[0]);
+  wsend(c,{t:'sn',n:L.length,p:near.slice(0,24).map(([d,x])=>[x.u.id,r2(x.o.x),r2(x.o.y),r2(x.o.z),r2(x.o.h),r2(x.o.p),r2(x.o.ro),r2(x.o.wr),r2(x.o.cr),r2(x.o.st),x.o.em,r2(x.o.emt),r2(x.o.sd)])})}},100);
+
 srv.on('upgrade',(q,sock)=>{
  const U=new URL(q.url,'http://x'),k=db.tok[U.searchParams.get('t')],u=k&&db.users[k.id];
  if(U.pathname!=='/ws'||!u||k.ep!==u.ep||!q.headers['sec-websocket-key']){sock.destroy();return}
@@ -577,6 +670,7 @@ srv.on('upgrade',(q,sock)=>{
  clients.add(c);if(c.r==='com'){if(!u.tos){u.tos=1;sv();say('👋 Selamat datang '+u.name+' di Komunitas ASTRA Live Chat!\n\n'+TOS)}wsend(c,{t:'tos',b:TOS})}
  if(c.r==='live')liveJoin(c);
  if(c.r==='game')gmJoin(c);
+ if(c.r==='ont')otJoin(c);
  let buf=Buffer.alloc(0),frag=null;const LIM=c.host?32e5:4e6;
  sock.on('data',d=>{try{buf=Buffer.concat([buf,d]);while(buf.length>=2){
   const fin=buf[0]&128;let op=buf[0]&15,o=buf[1]&127,off=2;if(o===126){if(buf.length<4)break;o=buf.readUInt16BE(2);off=4}else if(o===127){if(buf.length<10)break;o=buf.readUInt32BE(6);off=10}
@@ -589,8 +683,9 @@ srv.on('upgrade',(q,sock)=>{
   if(op===1&&c.r==='com'){try{const m=JSON.parse(pl.toString());if(!valid(m.k,m.b,m.n)){wsend(c,{t:'warn',b:why(m.k,m.b,m.n)});continue}const e=postCom(u,m.k,m.b,m.n);if(e)wsend(c,{t:'warn',b:e})}catch{}}
   else if(op===1&&c.r==='live'){try{liveText(c,JSON.parse(pl.toString()))}catch{}}
   else if(op===1&&c.r==='game'){try{gmMsg(c,JSON.parse(pl.toString()))}catch{}}
+  else if(op===1&&c.r==='ont'){try{otMsg(c,JSON.parse(pl.toString()))}catch{}}
   else if(op===2&&c.r==='live'&&c.host)hostBin(pl)}}catch(e){console.error('ws',e.message)}});
- const gone=()=>{if(clients.delete(c)){if(c.r==='live')liveLeft(c);if(c.r==='game')gmLeft(c)}};sock.on('close',gone);sock.on('error',gone)});
+ const gone=()=>{if(clients.delete(c)){if(c.r==='live')liveLeft(c);if(c.r==='game')gmLeft(c);if(c.r==='ont')otLeft(c)}};sock.on('close',gone);sock.on('error',gone)});
 setInterval(()=>clients.forEach(c=>{try{c.sock.write(Buffer.from([0x89,0]))}catch{}}),25000);
 /* reset chat komunitas tiap 2 jam sekali (batas genap WIB: 00.00, 02.00, ...). Hanya komunitas; akun, chat pribadi, dan pengaturan tidak disentuh */
 const wib=()=>String(Math.floor((Date.now()+7*36e5)/72e5));
@@ -703,6 +798,7 @@ function h(q,r,b){
   if(S[2]==='title'&&m==='POST'){const id=String(b.id||'');if(!id){u.ttl='';sv();return J(r,200,{ok:1,ttl:''})}const bd=BADGES.find(x=>x[0]===id);if(!bd||!bd[3](u))return ER(r,400,'Lencana belum kamu dapatkan');u.ttl=id;sv();return J(r,200,{ok:1,ttl:id})}
   if(S[2]==='lb'&&m==='GET'){const k=['streak','coin','race'].includes(S[3])?S[3]:'streak',arr=fxLb(k),wk=fxWk(),i=arr.findIndex(x=>x.id===u.id);return J(r,200,{k,top:arr.slice(0,10).map(x=>({n:x.n,v:x.v,t:x.t,me:x.id===u.id})),me:i>=0?{rank:i+1,v:arr[i].v}:null,wk})}
   return ER(r,404,'Tidak ditemukan')}
+ if(c==='ont')return otRoute(r,u,S,m,b);
  if(c==='gm'&&S[2]==='race'&&m==='POST'){const cf=fxCfg().race;if(!cf.on)return ER(r,403,'Balapan sedang ditutup');const oc=gClients().find(o=>o.u.id===u.id);if(!oc)return ER(r,400,'Masuk dulu ke Brohaven');const g=gmOf(u),now=Date.now();
   if(S[3]==='start'){if(oc.g.rm!=='w'||gDist(oc,RACE_ST[0],RACE_ST[1])>28)return ER(r,400,'Dekati garis start dulu');oc.g.rs=now;return J(r,200,{ok:1,pts:RACE_PTS})}
   if(S[3]==='finish'){const el=(now-(oc.g.rs||0))/1e3;if(!oc.g.rs||el>600)return ER(r,400,'Balapan belum dimulai');if(gDist(oc,RACE_ST[0],RACE_ST[1])>30)return ER(r,400,'Kamu belum sampai garis finis');oc.g.rs=0;
@@ -959,6 +1055,12 @@ function h(q,r,b){
    const id=cr.randomBytes(8).toString('hex'),now=Date.now();for(const f in wpPend)if(now-wpPend[f].t>18e5){wpUnl(wpTmp(f));delete wpPend[f]}
    const ks=Object.keys(wpPend);while(ks.length>=2){const f=ks.shift();wpUnl(wpTmp(f));delete wpPend[f]}
    wpBusy=1;wpDl(String(b.url||'').trim(),id).then(o=>{wpPend[id]={t:Date.now(),n:o.n,total:o.n,mime:o.mime,done:1,src:String(b.url||'').trim().slice(0,2000)};J(r,200,{ok:1,fid:id,size:o.n,mime:o.mime,name:o.name})}).catch(e=>ER(r,400,e.message||'Gagal mengunduh link')).finally(()=>{wpBusy=0});return}
+  if(a==='ot'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const cf=OTC(),act=String(b.act||'get');
+   if(act==='set'){cf.on=b.on?1:0;cf.mul=Math.min(10,Math.max(.1,+b.mul||1));cf.cap=Math.min(100000,Math.max(100,Math.floor(+b.cap)||6000));sv();if(!cf.on)otClients().forEach(c=>{wsend(c,{t:'off',b:'Ontel Rider ditutup oleh Owner'});try{c.sock.end()}catch{}});alog(u,'ontel rider',cf.on?'dibuka x'+cf.mul+' batas '+cf.cap:'ditutup')}
+   if(act==='give'){const t=db.users[String(b.id)];if(!t)return ER(r,404,'Pengguna tidak ada');const a2=Math.max(-1e6,Math.min(1e6,Math.floor(+b.a)||0)),o2=otOf(t);o2.c=Math.max(0,o2.c+a2);sv();alog(u,'ontel rider','koin '+a2+' ke '+t.id)}
+   if(act==='kick'){const id=String(b.id);otClients().forEach(c=>{if(c.u.id===id){wsend(c,{t:'off',b:'Kamu dikeluarkan dari Ontel Rider oleh Owner'});try{c.sock.end()}catch{}}});alog(u,'ontel rider','kick '+id)}
+   if(act==='ann'){const m2=gClean(b.m);if(m2){otClients().forEach(c=>wsend(c,{t:'ann',m:'Pengumuman: '+m2}));alog(u,'ontel rider','pengumuman: '+m2.slice(0,40))}}
+   return J(r,200,{ok:1,on:!!cf.on,mul:cf.mul,cap:cf.cap,n:otClients().length,list:otClients().slice(0,30).map(c=>({id:c.u.id,n:c.u.name}))})}
   if(a==='gm'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const cf=GMC();
    if(b.act==='set'){cf.on=b.on?1:0;cf.mul=Math.min(10,Math.max(.1,+b.mul||1));sv();if(!cf.on)gClients().forEach(c=>{wsend(c,{t:'off',b:'Brohaven ditutup oleh Owner'});try{c.sock.end()}catch{}});alog(u,'brohaven',cf.on?'dibuka x'+cf.mul:'ditutup')}
    if(b.act==='top'){const L=(Array.isArray(b.top)?b.top:[]).slice(0,8).map(x=>[Math.floor(+x[0]),Math.floor(+x[1])]);if(!L.length||L.some(x=>!(x[0]>=1&&x[0]<=1e7&&x[1]>=100&&x[1]<=1e7)))return ER(r,400,'Paket tidak valid: koin 1-10.000.000, harga Rp100-10.000.000');cf.top=L;sv();alog(u,'brohaven','paket top up '+L.length)}

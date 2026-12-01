@@ -48,7 +48,7 @@ function shardsOf(d){const sh={},us={};
   if(l.data&&Object.keys(l.data).length){sh['astra-u:'+id+':data']=JSON.stringify(l.data);hv.push('data')}delete l.data;
   if(l.stx&&l.stx.length){sh['astra-u:'+id+':stx']=JSON.stringify(l.stx);hv.push('stx')}delete l.stx;l._h=hv;us[id]=l}
  sh['astra-com']=JSON.stringify(d.com,rep);const dmk=Object.keys(d.dm).filter(k=>(d.dm[k]||[]).length);for(const k of dmk)sh['astra-dm:'+k]=JSON.stringify(d.dm[k],rep);
- {const{pay,wp,wpf,spin,spd,...rest}=d;sh['astra-db']=JSON.stringify({...rest,users:us,com:[],dm:{},dmk},rep);const wm={};for(const f in wpSent)if(wpf&&wpf[f])wm[f]=wpSent[f];sh['astra-cfg']=JSON.stringify({prices:d.prices||{},pay:pay||{},pv:d.payv||0,wp:wp||null,wpm:wm,wpl:Object.fromEntries(Object.entries(wpf||{}).map(([f,v])=>[f,{n:v.n,m:v.m,src:v.src||''}])),sp:spin||null,spd:spd||null})}return sh}
+ {const{pay,wp,wpf,spin,spd,ex,mu,...rest}=d;if(!xtFail&&(ex||mu))sh['astra-ex']=JSON.stringify({ex:ex||null,mu:mu||null});sh['astra-db']=JSON.stringify({...rest,users:us,com:[],dm:{},dmk},rep);const wm={};for(const f in wpSent)if(wpf&&wpf[f])wm[f]=wpSent[f];sh['astra-cfg']=JSON.stringify({prices:d.prices||{},pay:pay||{},pv:d.payv||0,wp:wp||null,wpm:wm,wpl:Object.fromEntries(Object.entries(wpf||{}).map(([f,v])=>[f,{n:v.n,m:v.m,src:v.src||''}])),sp:spin||null,spd:spd||null})}return sh}
 const sent={};let needMig=0,busy=0;const store={up:!!process.env.UPSTASH_REDIS_REST_URL,ok:0,err:'',errAt:0,cmds:0,dbKB:0,bootOk:0};
 function writeLocal(){const t=JSON.stringify(db,rep);fs.writeFile(FILE+'.tmp',t,e=>!e&&fs.rename(FILE+'.tmp',FILE,()=>{}))}
 async function wpPush(){let ok=true;
@@ -78,6 +78,7 @@ async function wpEnsure(f){const mt=db.wpf&&db.wpf[f];if(!mt)return false;if(wpH
  try{const m=wpSent[f];if(m&&RU){try{await wpFetch(f,m)}catch(e){wpErr('pulihkan '+f,e)}}
   if(!wpHave(f)&&mt.src){try{const o=await wpDl(mt.src,'h'+f);fs.renameSync(wpTmp('h'+f),wpPath(f));mt.n=o.n;mt.m=o.mime;delete wpSent[f];db.wpv=Date.now();sv();console.log('Wallpaper diunduh ulang dari link sumber',f)}catch(e){wpErr('unduh ulang '+f,e)}}}
  finally{delete wpHeal[f]}return wpHave(f)}
+let xtFail=0;async function loadXt(){try{const r=await rcmd(['GET','astra-ex']);if(r.error)throw new Error(r.error);if(r.result){sent['astra-ex']=r.result;const x=JSON.parse(r.result);if(x.ex)db.ex=x.ex;if(x.mu)db.mu=x.mu}}catch(e){xtFail=1;console.error('loadXt:',e.message)}}
 async function loadCfg(){let c=null;try{const rc=await rcmd(['GET','astra-cfg']);if(rc.error)throw new Error(rc.error);if(rc.result){sent['astra-cfg']=rc.result;c=JSON.parse(rc.result)}}catch(e){console.error('loadCfg:',e.message);return}
  if(!c)return;db.pay=c.pay||{};if(c.pv)db.payv=c.pv;if(c.prices&&Object.keys(c.prices).length&&!Object.keys(db.prices||{}).length)db.prices=c.prices;
  if(c.sp)db.spin=c.sp;if(c.spd)db.spd=c.spd;
@@ -88,12 +89,12 @@ async function loadCfg(){let c=null;try{const rc=await rcmd(['GET','astra-cfg'])
   for(const f in (c.wpc||{})){if(db.wpf[f])continue;const ks=[];for(let i=0;i<c.wpc[f];i++)ks.push(['GET','astra-wpf:'+f+':'+i]);const rr=await rpipe(ks);if(!Array.isArray(rr)||rr.some(x=>!x||x.error||x.result==null))throw new Error('wallpaper potongan lama gagal dimuat');const mm=/^data:([^;]+);base64,([\s\S]*)$/.exec(rr.map(x=>x.result).join(''));if(!mm)continue;const bf=Buffer.from(mm[2],'base64');fs.writeFileSync(wpPath(f),bf);db.wpf[f]={n:bf.length,m:mm[1]};wpLeg.push([f,c.wpc[f]])}}}
 async function loadUp(){const r=await rcmd(['GET','astra-db']);if(r.error||(r.result===undefined))throw new Error(r.error||'respons Upstash tidak valid');if(!r.result)return;const m=JSON.parse(r.result);sent['astra-db']=r.result;
  const legacy=Array.isArray(m.com)&&m.com.length>0||Object.values(m.users||{}).some(u=>u&&(u.avatar||u.bg||u.wall||(u.data&&Object.keys(u.data).length)))||!m.dmk;
- if(legacy){db=m;needMig=1;MX();clean();await loadCfg();try{const rw=await rcmd(['GET','astra-wal']);if(rw.result)reconcile(JSON.parse(rw.result),'Upstash (cadangan)')}catch(e){}return}
+ if(legacy){db=m;needMig=1;MX();clean();await loadCfg();await loadXt();try{const rw=await rcmd(['GET','astra-wal']);if(rw.result)reconcile(JSON.parse(rw.result),'Upstash (cadangan)')}catch(e){}return}
  const keys=['astra-com'];for(const id in m.users)for(const f of m.users[id]._h||[])keys.push('astra-u:'+id+':'+f);for(const k of m.dmk||[])keys.push('astra-dm:'+k);
  const vals={};for(let i=0;i<keys.length;i+=20){const ch=keys.slice(i,i+20),rr=await rpipe(ch.map(k=>['GET',k]));if(!Array.isArray(rr)||rr.some(x=>x&&x.error))throw new Error('pipeline Upstash gagal');ch.forEach((k,j)=>{if(rr[j]&&rr[j].result!=null){vals[k]=rr[j].result;sent[k]=rr[j].result}})}
  m.com=vals['astra-com']?JSON.parse(vals['astra-com']):[];m.dm={};for(const k of m.dmk||[])m.dm[k]=vals['astra-dm:'+k]?JSON.parse(vals['astra-dm:'+k]):[];
  for(const id in m.users){const u=m.users[id];for(const f of u._h||[]){const v=vals['astra-u:'+id+':'+f];if(v==null)continue;u[f]=(f==='data'||f==='stx')?JSON.parse(v):v}delete u._h;if(!u.data)u.data={}}
- delete m.dmk;db=m;MX();clean();await loadCfg();try{const rw=await rcmd(['GET','astra-wal']);if(rw.result){sent['astra-wal']=rw.result;reconcile(JSON.parse(rw.result),'Upstash (cadangan)')}}catch(e){}}
+ delete m.dmk;db=m;MX();clean();await loadCfg();await loadXt();try{const rw=await rcmd(['GET','astra-wal']);if(rw.result){sent['astra-wal']=rw.result;reconcile(JSON.parse(rw.result),'Upstash (cadangan)')}}catch(e){}}
 setInterval(async()=>{if(!dirty||busy)return;busy=1;try{writeLocal();if(RU&&Date.now()-lastUp>12000){dirty=0;lastUp=Date.now();if(!await pushUp())dirty=1}else if(!RU)dirty=0}catch(e){console.error(e.message)}busy=0},2000);
 /* token login: buang yang sudah lama dan batasi per akun supaya data tidak membengkak */
 function pruneTok(){const n=Date.now(),per={};const ks=Object.keys(db.tok).sort((a,b)=>(db.tok[b].c||0)-(db.tok[a].c||0));let ch=0;for(const t of ks){const k=db.tok[t];per[k.id]=(per[k.id]||0)+1;if(n-(k.c||0)>60*864e5||per[k.id]>8||!db.users[k.id]){delete db.tok[t];ch=1}}if(ch)sv()}
@@ -261,7 +262,7 @@ const seaDefault=()=>[
  {id:'s_rmd',n:'Spesial Ramadan (perkiraan)',y:2027,m:2,d:8,len:30,mult:1.5,on:1}];
 const seaList=()=>{const c=X15();if(!c.sea)c.sea={on:1,list:seaDefault()};return c.sea};
 const seaNow=()=>{const S=seaList();if(!S.on)return[];const now=Date.now(),y=new Date(now+7*36e5).getUTCFullYear(),o=[];for(const e of S.list){if(!e.on)continue;for(const yy of(e.y?[e.y]:[y-1,y,y+1])){const st=Date.UTC(yy,e.m-1,e.d)-7*36e5,en=st+e.len*864e5;if(st<=now&&en>now)o.push({start:st,end:en,mult:e.mult,label:e.n,id:'auto'})}}return o};
-const me=u=>({...pub(u),rc:rcMk(u),adm:isRoot(u)?'root':u.adm||'',email:u.email,bg:u.bg,wall:u.wall,fx:u.fx,sal:bal(u),data:dat(u)});
+const me=u=>({...pub(u),rc:rcMk(u),adm:isRoot(u)?'root':u.adm||'',email:u.email,bg:u.bg,wall:u.wall,fx:u.fx,sal:bal(u),pt:u.pt||0,data:dat(u)});
 
 /* ===== VIDEO WALLPAPER (kartu Saldo & Premium) – diatur Owner utama, tampil ke semua pengguna ===== */
 const WPMAX=31457280,wpPend={};
@@ -660,6 +661,249 @@ function otMsg(c,m){const u=c.u,o=c.o;if(!o||!m||typeof m.t!=='string')return;co
 setInterval(()=>{const L=otClients();if(!L.length)return;const r2=v=>Math.round(v*100)/100;for(const c of L){const near=[];for(const x of L){if(x===c)continue;const d=Math.hypot(x.o.x-c.o.x,x.o.z-c.o.z);if(d<240)near.push([d,x])}near.sort((a,b)=>a[0]-b[0]);
   wsend(c,{t:'sn',n:L.length,p:near.slice(0,24).map(([d,x])=>[x.u.id,r2(x.o.x),r2(x.o.y),r2(x.o.z),r2(x.o.h),r2(x.o.p),r2(x.o.ro),r2(x.o.wr),r2(x.o.cr),r2(x.o.st),x.o.em,r2(x.o.emt),r2(x.o.sd)])})}},100);
 
+/* ===== UJIAN ASTRA ===== */
+const EXB={};
+EXB.umum=`Ibu kota Jepang?|Tokyo|Kyoto|Osaka|Seoul
+Planet terbesar di tata surya?|Jupiter|Saturnus|Neptunus|Bumi
+Samudra terluas di dunia?|Pasifik|Atlantik|Hindia|Arktik
+Siapa proklamator kemerdekaan Indonesia bersama Soekarno?|Mohammad Hatta|Sutan Sjahrir|Ki Hajar Dewantara|Soedirman
+Tahun kemerdekaan Indonesia?|1945|1944|1949|1950
+Gunung tertinggi di dunia?|Everest|K2|Kilimanjaro|Fuji
+Benua terkecil di dunia?|Australia|Eropa|Antartika|Afrika
+Hewan darat tercepat di dunia?|Cheetah|Singa|Kuda|Rusa
+Mata uang Jepang?|Yen|Won|Yuan|Baht
+Lambang sila pertama Pancasila?|Bintang|Rantai|Pohon beringin|Kepala banteng
+Alat musik tradisional Jawa Barat?|Angklung|Sasando|Tifa|Kolintang
+Bahasa resmi Brasil?|Portugis|Spanyol|Inggris|Prancis
+Jumlah hari dalam satu tahun kabisat?|366|365|364|367
+Logam yang berwujud cair pada suhu ruang?|Raksa|Besi|Tembaga|Aluminium
+Pencipta lagu Indonesia Raya?|W.R. Supratman|Ismail Marzuki|Kusbini|C. Simanjuntak
+Candi Buddha terbesar di dunia?|Borobudur|Prambanan|Mendut|Sewu
+Menara Eiffel terdapat di negara?|Prancis|Italia|Inggris|Jerman
+Campuran warna biru dan kuning menghasilkan?|Hijau|Ungu|Oranye|Cokelat
+Jumlah pemain satu tim sepak bola di lapangan?|11|9|10|12
+Pahlawan wanita dari Aceh?|Cut Nyak Dien|R.A. Kartini|Dewi Sartika|Martha Christina Tiahahu
+Hari Sumpah Pemuda diperingati setiap tanggal?|28 Oktober|17 Agustus|2 Mei|20 Mei
+Tarian tradisional dari Bali?|Kecak|Saman|Jaipong|Piring
+Ibu kota Australia?|Canberra|Sydney|Melbourne|Perth
+Benda langit yang mengelilingi Bumi?|Bulan|Mars|Venus|Matahari
+Rumah adat Minangkabau?|Rumah Gadang|Joglo|Honai|Tongkonan
+Rumah adat Toraja?|Tongkonan|Honai|Joglo|Rumah Gadang
+Mata uang Inggris?|Poundsterling|Euro|Dolar|Franc
+Penemu bola lampu praktis yang umum diakui?|Thomas Edison|Nikola Tesla|Isaac Newton|Albert Einstein
+Ibu kota Thailand?|Bangkok|Hanoi|Manila|Jakarta
+Olahraga yang identik dengan turnamen Wimbledon?|Tenis|Golf|Kriket|Renang
+Hewan khas Pulau Komodo?|Komodo|Orangutan|Harimau|Badak
+Jumlah sisi pada segitiga?|3|4|5|6
+Kota yang dijuluki Kota Pahlawan?|Surabaya|Bandung|Medan|Semarang
+Pesawat terbang pertama dibuat oleh?|Wright bersaudara|Edison|Newton|Bell
+Bunga melati disebut sebagai?|Puspa Bangsa|Puspa Pesona|Puspa Langka|Puspa Indah
+Alat musik Nusa Tenggara Timur yang dipetik dari daun lontar?|Sasando|Angklung|Tifa|Gamelan
+Benua tempat Mesir berada?|Afrika|Asia|Eropa|Amerika`;
+EXB.ipa=`Rumus kimia air?|H2O|CO2|O2|NaCl
+Gas yang dihirup manusia untuk bernapas?|Oksigen|Nitrogen|Karbon dioksida|Hidrogen
+Planet terdekat dari Matahari?|Merkurius|Venus|Mars|Bumi
+Organ pemompa darah?|Jantung|Paru-paru|Hati|Ginjal
+Proses tumbuhan membuat makanan?|Fotosintesis|Respirasi|Transpirasi|Fermentasi
+Satuan gaya?|Newton|Joule|Watt|Pascal
+Titik didih air murni pada 1 atm?|100 °C|90 °C|80 °C|120 °C
+Zat hijau daun?|Klorofil|Hemoglobin|Melanin|Keratin
+Hewan yang bertelur sekaligus menyusui?|Platipus|Kelelawar|Paus|Lumba-lumba
+Lapisan atmosfer tempat terjadinya cuaca?|Troposfer|Stratosfer|Mesosfer|Termosfer
+Satuan energi?|Joule|Newton|Watt|Volt
+Gas rumah kaca utama?|Karbon dioksida|Oksigen|Helium|Argon
+Simbol unsur emas?|Au|Ag|Fe|Gd
+Simbol unsur besi?|Fe|Ir|Be|Fr
+Bagian sel yang mengatur aktivitas sel?|Inti sel|Ribosom|Vakuola|Dinding sel
+Alat ukur suhu?|Termometer|Barometer|Higrometer|Amperemeter
+Alat ukur tekanan udara?|Barometer|Termometer|Voltmeter|Neraca
+Sumber energi utama bumi?|Matahari|Bulan|Angin|Batu bara
+Benda yang dapat ditarik magnet?|Besi|Plastik|Kayu|Kaca
+Perubahan wujud dari cair menjadi gas?|Menguap|Mencair|Membeku|Mengkristal
+Kecepatan sama dengan jarak dibagi?|Waktu|Massa|Gaya|Luas
+Proses pembelahan sel tubuh?|Mitosis|Osmosis|Difusi|Evolusi
+Bagian darah pembawa oksigen?|Sel darah merah|Sel darah putih|Trombosit|Plasma
+Tulang terpanjang pada manusia?|Tulang paha|Tulang betis|Tulang lengan atas|Tulang rusuk
+Nilai pH netral?|7|0|14|5
+Hewan pemakan tumbuhan disebut?|Herbivora|Karnivora|Omnivora|Insektivora
+Gelombang bunyi memerlukan?|Medium perambatan|Ruang hampa|Cahaya|Listrik
+Rotasi Bumi menyebabkan?|Siang dan malam|Pergantian musim|Gerhana|Pasang naik saja
+Gaya yang menarik benda ke pusat bumi?|Gravitasi|Gesek|Magnet|Pegas
+Jumlah planet di tata surya?|8|9|7|10`;
+EXB.indo=`Antonim kata "rajin"?|Malas|Giat|Tekun|Ulet
+Sinonim kata "cantik"?|Elok|Buruk|Jelek|Kasar
+Kalimat yang menggunakan huruf kapital dengan benar?|Budi pergi ke Bandung.|budi pergi ke bandung.|Budi pergi ke bandung.|budi Pergi Ke Bandung.
+Kata ulang "buku-buku" bermakna?|Banyak|Sedikit|Satu|Tidak ada
+Imbuhan me- pada kata "tulis" menjadi?|Menulis|Mentulis|Metulis|Menggulis
+Majas yang membandingkan memakai kata "seperti" disebut?|Simile|Hiperbola|Ironi|Metafora
+Majas yang melebih-lebihkan?|Hiperbola|Litotes|Personifikasi|Ironi
+Ide pokok paragraf disebut juga?|Gagasan utama|Judul|Kesimpulan|Ilustrasi
+Lawan kata "tinggi"?|Rendah|Besar|Panjang|Lebar
+Puisi lama yang berisi sampiran dan isi?|Pantun|Syair|Gurindam|Mantra
+Penulis novel Laskar Pelangi?|Andrea Hirata|Tere Liye|Habiburrahman El Shirazy|Pramoedya Ananta Toer
+Penulis novel Bumi Manusia?|Pramoedya Ananta Toer|Andrea Hirata|Chairil Anwar|Buya Hamka
+Chairil Anwar dikenal sebagai?|Penyair|Pelukis|Penyanyi|Pemahat
+Tanda baca di akhir kalimat tanya?|Tanda tanya|Tanda seru|Koma|Titik koma
+Arti ungkapan "meja hijau"?|Pengadilan|Meja berwarna hijau|Kantin|Taman
+Arti ungkapan "kepala batu"?|Keras kepala|Pintar|Penakut|Dermawan
+Arti ungkapan "panjang tangan"?|Suka mencuri|Tangannya panjang|Dermawan|Rajin
+Jenis kata "berlari"?|Kata kerja|Kata sifat|Kata benda|Kata tugas
+Jenis kata "indah"?|Kata sifat|Kata kerja|Kata benda|Kata ganti
+Kata ganti orang pertama jamak yang tidak mencakup lawan bicara?|Kami|Kita|Mereka|Kalian
+Teks yang menceritakan kejadian berurutan disebut teks?|Naratif|Deskripsi|Eksposisi|Argumentasi
+Singkatan "dll." berarti?|Dan lain-lain|Dan lalu lalang|Dalam lingkup luas|Di luar lingkup
+Kalimat yang terdiri dari satu klausa disebut kalimat?|Tunggal|Majemuk|Kompleks|Retoris
+Kata "ayah" dan "bapak" memiliki hubungan?|Sinonim|Antonim|Homonim|Hiponim`;
+EXB.ing=`Arti "book"?|Buku|Meja|Pensil|Kursi
+Arti "red"?|Merah|Biru|Hijau|Kuning
+Bentuk lampau (past) dari "go"?|Went|Goed|Gone|Going
+Bentuk jamak dari "child"?|Children|Childs|Childes|Childrens
+I ___ a student.|am|is|are|be
+She ___ to school every day.|goes|go|going|gone
+Lawan kata "big"?|Small|Large|Huge|Tall
+Jawaban untuk "Thank you"?|You're welcome|Good night|Goodbye|See you
+Arti "apple"?|Apel|Jeruk|Pisang|Mangga
+Arti "Monday"?|Senin|Selasa|Rabu|Minggu
+Past participle dari "eat"?|Eaten|Ate|Eated|Eating
+They ___ playing football now.|are|is|am|was
+"Beautiful" termasuk jenis kata?|Adjective|Noun|Verb|Adverb
+Lawan kata "hot"?|Cold|Warm|Hot|Boiling
+Arti "water"?|Air|Api|Angin|Tanah
+Angka "twelve"?|12|2|20|21
+"Good morning" diucapkan pada?|Pagi hari|Siang hari|Malam hari|Sore hari
+He has two ___.|brothers|brother|brothery|broths
+"Where do you live?" menanyakan?|Tempat tinggal|Umur|Nama|Hobi
+"Quickly" termasuk jenis kata?|Adverb|Adjective|Noun|Verb`;
+EXB.astra=`Nama aplikasi AI ini?|Astra AI|Nova AI|Orion AI|Lumo AI
+Game sepeda dunia terbuka di Astra Play?|Ontel Rider|Brohaven|Kuis|Turnamen
+Menu tempat game di Astra disebut?|Astra Play|Astra Mart|Astra Care|Astra Bank
+Pusat pengaturan khusus pemilik aplikasi disebut?|Owner Hub|Game Hub|Chat Hub|Wallet Hub
+Ontel adalah sebutan untuk?|Sepeda|Mobil|Perahu|Pesawat
+Kotak Misteri berisi?|Hadiah acak|Soal ujian|Lagu|Wallpaper tetap
+Fitur Tagihan QR digunakan untuk?|Pembayaran|Memutar musik|Mengobrol dengan AI|Mengganti tema
+Toko Kosmetik menjual?|Item tampilan|Obat|Makanan|Pulsa
+Tujuan fitur Kuis?|Menguji pengetahuan|Menghapus akun|Mengunduh musik|Merekam layar
+Pemain Ontel Rider mengumpulkan?|Koin|Tiket pesawat|Pulsa|Kartu SIM
+Hadiah dari ujian Astra berupa?|Poin dan saldo|Hanya stiker|Hanya pulsa|Tidak ada
+KKM singkatan dari?|Kriteria Ketuntasan Minimal|Kartu Kredit Mini|Kode Kunci Master|Kelas Khusus Matematika
+Untuk mengumpulkan jawaban ujian, pemain menekan tombol?|Kirim|Hapus|Keluar|Salin
+Sebelum bermain Ontel Rider di ponsel sebaiknya?|Memutar layar ke landscape|Mematikan layar|Menutup aplikasi|Mengosongkan saldo
+Siapa yang mengatur ujian di Astra?|Owner|Tamu|Pengguna anonim|Bot lain
+Waktu pada ujian berjalan secara?|Hitung mundur|Maju tanpa batas|Berhenti sendiri|Acak
+Jika waktu ujian habis, jawaban akan?|Terkirim otomatis|Dihapus|Diulang gratis|Disembunyikan
+Peringkat poin ditampilkan pada?|Papan peringkat|Galeri|Kamera|Kontak
+Lagu bawaan Astra dapat didengar lewat?|Menu Musik|Menu Kamera|Menu Kalkulator|Menu Peta
+Nilai di Astra dilaporkan dalam skala?|0 sampai 100|1 sampai 5|A sampai Z|0 sampai 10 saja
+Pengguna masuk ke Astra dengan cepat memakai akun?|Google|Fax|Telegram lama|Surat
+Saldo Astra dapat bertambah dari?|Hadiah ujian|Menghapus chat|Mematikan layar|Menutup tab
+Pemilik lagu di Astra bisa mendapat saldo dari?|Jumlah pendengar|Jumlah huruf judul|Warna sampul|Ukuran layar`;
+const EXLB={umum:'Pengetahuan Umum',ipa:'IPA',indo:'Bahasa Indonesia',ing:'Bahasa Inggris',astra:'Seputar Astra',mtk:'Matematika'};
+const EXP={};for(const k in EXB)EXP[k]=EXB[k].split('\n').map(l=>{const p=l.split('|');return{q:p[0],o:p.slice(1,5),a:0,bk:k}});
+const rint=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+function mtkGen(){const t=rint(0,7);let q,v;
+ if(t===0){const a=rint(12,99),b=rint(12,99);q=a+' + '+b+' = ?';v=a+b}
+ else if(t===1){const a=rint(60,199),b=rint(11,59);q=a+' - '+b+' = ?';v=a-b}
+ else if(t===2){const a=rint(6,19),b=rint(6,19);q=a+' x '+b+' = ?';v=a*b}
+ else if(t===3){const b=rint(3,15),v0=rint(4,30);q=(b*v0)+' : '+b+' = ?';v=v0}
+ else if(t===4){const a=rint(3,15);q='Hasil dari '+a+' pangkat 2 adalah?';v=a*a}
+ else if(t===5){const p=[10,20,25,50][rint(0,3)],n=rint(2,20)*20;q=p+'% dari '+n+' adalah?';v=n*p/100}
+ else if(t===6){const a=rint(2,9),x=rint(2,15),b=rint(1,20);q='Jika '+a+'x + '+b+' = '+(a*x+b)+', maka x = ?';v=x}
+ else{const a=rint(3,20),b=rint(3,20);q='Luas persegi panjang dengan panjang '+a+' dan lebar '+b+' adalah?';v=a*b}
+ const s=new Set([v]);let g=0;while(s.size<4&&g++<40){const d=rint(1,Math.max(4,Math.ceil(Math.abs(v)*.25)))*(Math.random()<.5?-1:1);const w=v+d;if(w!==v&&(w>=0||v<0))s.add(w)}
+ while(s.size<4)s.add(v+s.size*3+1);const o=[v,...[...s].filter(x=>x!==v).slice(0,3)];return{q,o:o.map(String),a:0,bk:'mtk'}}
+const GSC=[{m:90,g:'A',p:'Sangat Baik'},{m:80,g:'B',p:'Baik'},{m:70,g:'C',p:'Cukup'},{m:60,g:'D',p:'Kurang'},{m:0,g:'E',p:'Sangat Kurang'}];
+const EXD=()=>{let x=db.ex;if(!x){x=db.ex={on:1,mul:1,dcap:3000,gs:GSC,list:[],res:[],uc:{},seq:0};
+  const sd=(id,t,d,cat,src,n,dur,pass,sal,pt,extra)=>x.list.push({id,t,d,cat,acc:'all',ids:[],on:1,bi:1,src,n,dur,pass,sal,pt,tr:0,cd:0,shuf:1,shufo:1,neg:0,rv:1,pw:'',st:0,en:0,pb:0,q:[],...extra});
+  sd('ex_astra','Ujian Penilaian Astra','Ujian resmi seputar Astra, pengetahuan umum, dan matematika dasar. Nilai tinggi = poin besar.','Resmi',['astra','umum','mtk'],50,60,70,400,1500,{pb:300});
+  sd('ex_umum','Ujian Pengetahuan Umum','50 soal wawasan umum Indonesia dan dunia.','Umum',['umum'],40,45,70,250,900,{});
+  sd('ex_ipa','Ujian IPA','Ilmu Pengetahuan Alam tingkat dasar.','Sekolah',['ipa'],30,35,70,200,800,{});
+  sd('ex_indo','Ujian Bahasa Indonesia','Tata bahasa, majas, sastra, dan peribahasa.','Sekolah',['indo'],24,30,70,180,700,{});
+  sd('ex_ing','Ujian Bahasa Inggris Dasar','Kosakata dan tata bahasa Inggris dasar.','Sekolah',['ing'],20,25,70,150,600,{});
+  sd('ex_mtk','Ujian Matematika','Soal hitungan acak: tiap percobaan berbeda.','Sekolah',['mtk'],50,60,70,300,1000,{});
+  sd('ex_akbar','Ujian Akbar 100 Soal','Ujian terbesar: semua mata pelajaran, 100 soal. Poin paling besar.','Resmi',['astra','umum','ipa','indo','ing','mtk'],100,120,75,1000,5000,{pb:1000,tr:3,cd:60});
+  sd('ex_adm','Ujian Khusus Admin','Hanya untuk admin: 50 soal campuran.','Admin',['astra','umum','mtk','ipa'],50,50,75,500,2500,{acc:'adm'});
+ }
+ x.list=x.list||[];x.res=x.res||[];x.uc=x.uc||{};x.gs=Array.isArray(x.gs)&&x.gs.length?x.gs:GSC;if(!x.dcap)x.dcap=3000;if(!x.mul)x.mul=1;return x};
+const EXA={};setInterval(()=>{const n=Date.now();for(const k in EXA)if(n-EXA[k].t0>6*36e5)delete EXA[k]},6e5);
+const exGr=(s,x)=>{for(const g of[...x.gs].sort((a,b)=>b.m-a.m))if(s>=g.m)return g;return x.gs[x.gs.length-1]};
+const exCan=(e,u)=>{const x=db.ex,n=Date.now();if(!x.on&&!isRoot(u))return'Ujian sedang ditutup Owner';if(!e.on&&!isRoot(u))return'Ujian ini dinonaktifkan';
+ if(e.acc==='root'&&!isRoot(u))return'Khusus Owner';if(e.acc==='adm'&&!isAdm(u))return'Khusus admin';if(e.acc==='ids'&&!isRoot(u)&&!(e.ids||[]).some(i=>i===u.id||i===u.email))return'Khusus peserta tertentu';
+ if(e.st&&n<e.st)return'Belum dibuka: '+new Date(e.st+7*36e5).toISOString().slice(0,16).replace('T',' ')+' WIB';if(e.en&&n>e.en)return'Ujian sudah ditutup';return''};
+const exUc=(u,id)=>{const x=EXD(),a=x.uc[u.id]||(x.uc[u.id]={});return a[id]||(a[id]={n:0,b:0,l:0,ok:0})};
+const exSan=(b,old)=>{const s=(v,n)=>String(v==null?'':v).trim().slice(0,n),num=(v,a,c,d)=>{v=+v;return isFinite(v)?Math.min(c,Math.max(a,v)):d};
+ const e={id:old?old.id:'',t:s(b.t,80)||'Ujian baru',d:s(b.d,400),cat:s(b.cat,30)||'Umum',acc:['all','adm','root','ids','private'].includes(b.acc)?b.acc:'all',ids:(Array.isArray(b.ids)?b.ids:String(b.ids||'').split(/[\s,;]+/)).map(i=>s(i,80)).filter(Boolean).slice(0,300),
+  on:b.on===undefined?1:b.on?1:0,bi:old?old.bi:0,src:(Array.isArray(b.src)?b.src:[]).filter(k=>EXP[k]||k==='mtk').slice(0,8),n:Math.floor(num(b.n,0,200,0)),dur:Math.floor(num(b.dur,1,360,30)),pass:Math.floor(num(b.pass,0,100,70)),
+  sal:Math.floor(num(b.sal,0,1e6,0)),pt:Math.floor(num(b.pt,0,1e7,0)),pb:Math.floor(num(b.pb,0,1e7,0)),tr:Math.floor(num(b.tr,0,999,0)),cd:Math.floor(num(b.cd,0,10080,0)),
+  shuf:b.shuf?1:0,shufo:b.shufo?1:0,neg:num(b.neg,0,1,0),rv:b.rv?1:0,pw:s(b.pw,40)||(b.acc==='private'?cr.randomBytes(4).toString('hex').toUpperCase().slice(0,6):''),st:Math.floor(num(b.st,0,4e12,0)),en:Math.floor(num(b.en,0,4e12,0)),q:[]};
+ let tot=0;for(const q of(Array.isArray(b.q)?b.q:[]).slice(0,200)){const ty=q.ty==='fill'?'fill':q.ty==='tf'?'tf':'mc';const o={ty,q:s(q.q,500),w:Math.floor(num(q.w,1,100,1)),ex:s(q.ex,300)};
+  const med=(v,mx)=>{v=s(v,mx);return /^(https?:\/\/|data:image\/)/i.test(v)?v:''};o.img=med(q.img,60000);o.vid=med(q.vid,600);o.aud=med(q.aud,600);
+  if(ty==='fill'){o.ans=(Array.isArray(q.ans)?q.ans:String(q.ans||'').split('|')).map(i=>s(i,80)).filter(Boolean).slice(0,10);if(!o.q||!o.ans.length)continue}
+  else if(ty==='tf'){o.o=['Benar','Salah'];o.a=+q.a===1?1:0;if(!o.q)continue}
+  else{o.o=(Array.isArray(q.o)?q.o:[]).map(i=>s(i,200)).filter(Boolean).slice(0,6);o.a=Math.floor(num(q.a,0,5,0));if(o.o.length<2||o.a>=o.o.length||!o.q)continue}
+  tot+=JSON.stringify(o).length;if(tot>350000)throw new Error('Gambar/soal terlalu besar. Pakai link gambar atau perkecil.');e.q.push(o)}
+ if(!e.src.length&&!e.q.length)throw new Error('Isi minimal satu soal atau pilih bank soal');return e};
+function exBuild(e){const out=[];const cust=e.q.map(q=>({...q}));let pool=[];for(const k of e.src)if(k!=='mtk')pool.push(...EXP[k].map(q=>({...q,o:[...q.o]})));
+ for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+ const nb=Math.max(0,e.n||(e.q.length?0:30));const wantMtk=e.src.includes('mtk');
+ const poolN=wantMtk&&e.src.length>1?Math.min(pool.length,Math.round(nb*(1-1/e.src.length))):Math.min(pool.length,nb);
+ for(const q of pool.slice(0,poolN))out.push(q);
+ let need=nb-out.length;if(need>0&&wantMtk){const seen=new Set();let g=0;while(need>0&&g++<600){const q=mtkGen();if(seen.has(q.q))continue;seen.add(q.q);out.push(q);need--}}
+ else if(need>0&&!wantMtk&&pool.length)out.push(...pool.slice(poolN,poolN+need));
+ out.push(...cust);if(e.shuf)for(let i=out.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[out[i],out[j]]=[out[j],out[i]]}
+ return out.map(q=>{q.w=q.w||1;if(q.ty==='fill')return q;const cor=q.o[q.a];if(e.shufo&&q.ty!=='tf'){const o=[...q.o];for(let i=o.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[o[i],o[j]]=[o[j],o[i]]}q.o=o;q.a=o.indexOf(cor)}return q})}
+const exSal=(e,s)=>Math.floor((e.sal||0)*s/100*(db.ex.mul||1)),exPt=(e,s)=>Math.floor((e.pt||0)*s/100*(db.ex.mul||1));
+const exLine=(e,u)=>{const uc=exUc(u,e.id),lock=exCan(e,u);return{id:e.id,t:e.t,d:e.d,cat:e.cat,n:(e.n||0)+e.q.length,dur:e.dur,pass:e.pass,sal:e.sal,pt:e.pt,pb:e.pb||0,tr:e.tr,cd:e.cd,pw:!!e.pw,used:uc.n,best:uc.b,ok:!!uc.ok,lock,st:e.st,en:e.en,acc:e.acc,on:e.on,src:e.src.map(k=>EXLB[k]||k)}};
+function exRoute(r,u,S,m,b){const x=EXD(),sub=S[2],now=Date.now();
+ if(sub==='list'&&m==='GET'){const l=x.list.filter(e=>(isRoot(u)||(e.on&&e.acc!=='private'&&(e.acc==='all'||(e.acc==='adm'&&isAdm(u))||(e.acc==='ids'&&(e.ids||[]).some(i=>i===u.id||i===u.email)))))).map(e=>exLine(e,u));
+  return J(r,200,{on:!!x.on,gs:x.gs,pt:u.pt||0,list:l,mul:x.mul})}
+ if(sub==='open'&&m==='POST'){const fa=(x.fa=x.fa||{}),f=fa[u.id]&&now-fa[u.id].t<6e4?fa[u.id]:(fa[u.id]={t:now,n:0});if(++f.n>12)return ER(r,429,'Terlalu banyak percobaan token. Tunggu semenit.');
+  const k=String(b.k||'').trim().toLowerCase(),id=String(b.id||'');const e=x.list.find(i=>i.acc==='private'&&i.pw&&i.pw.toLowerCase()===k&&(!id||i.id===id));if(!e)return ER(r,404,'Token ujian salah atau ujian tidak ditemukan');const lk=exCan(e,u);const ln=exLine(e,u);ln.tk=e.pw;return J(r,200,{ok:1,e:ln})}
+ if(sub==='start'&&m==='POST'){const e=x.list.find(i=>i.id===String(b.id));if(!e)return ER(r,404,'Ujian tidak ditemukan');const lk=exCan(e,u);if(lk)return ER(r,403,lk);
+  if(e.pw&&String(b.pw||'').trim().toLowerCase()!==e.pw.toLowerCase())return ER(r,403,'Kode ujian salah');const uc=exUc(u,e.id);
+  if(e.tr&&uc.n>=e.tr&&!isRoot(u))return ER(r,403,'Batas percobaan habis ('+e.tr+'x)');if(e.cd&&uc.l&&now-uc.l<e.cd*6e4)return ER(r,403,'Tunggu '+Math.ceil((e.cd*6e4-(now-uc.l))/6e4)+' menit lagi untuk mengulang');
+  const qs=exBuild(e);if(!qs.length)return ER(r,400,'Ujian belum punya soal');EXA[u.id+'|'+e.id]={t0:now,qs,dur:e.dur};
+  return J(r,200,{ok:1,id:e.id,t:e.t,dur:e.dur,left:e.dur*60,now,qs:qs.map((q,i)=>({i,ty:q.ty,q:q.q,o:q.o||null,img:q.img||'',vid:q.vid||'',aud:q.aud||'',w:q.w,bk:q.bk?EXLB[q.bk]:''}))})}
+ if(sub==='submit'&&m==='POST'){const e=x.list.find(i=>i.id===String(b.id));if(!e)return ER(r,404,'Ujian tidak ditemukan');const k=u.id+'|'+e.id,at=EXA[k];if(!at)return ER(r,410,'Sesi ujian sudah berakhir atau server dimulai ulang. Mulai lagi (percobaan tidak terhitung).');delete EXA[k];
+  const ans=Array.isArray(b.a)?b.a:[],el=Math.max(1,Math.round((now-at.t0)/1000)),late=el>at.dur*60+90;let tw=0,ew=0,c=0,w=0,bl=0;const rv=[];
+  at.qs.forEach((q,i)=>{const p=ans[i];tw+=q.w;let ok=false,blank=p==null||p===''||p===-1;
+   if(!blank){if(q.ty==='fill')ok=q.ans.some(a=>String(a).toLowerCase().replace(/\s+/g,' ')===String(p).toLowerCase().trim().replace(/\s+/g,' '));else ok=+p===q.a}
+   if(blank)bl++;else if(ok){c++;ew+=q.w}else{w++;ew-=(e.neg||0)*q.w}
+   if(e.rv)rv.push({q:q.q,o:q.o||null,a:q.ty==='fill'?q.ans[0]:q.a,p:blank?null:p,ok,ex:q.ex||'',ty:q.ty})});
+  const score=Math.round(Math.max(0,Math.min(100,100*ew/Math.max(1,tw)))*10)/10,g=exGr(score,x),pass=score>=e.pass,fast=el<at.qs.length*1.5;
+  const uc=exUc(u,e.id);const prev=uc.b||0;let sal=0,pt=0,note='';
+  if(late)note='Terlambat mengirim: tidak ada hadiah';else if(fast)note='Terlalu cepat: tidak ada hadiah';
+  else if(score>prev){sal=exSal(e,score)-exSal(e,prev);pt=exPt(e,score)-exPt(e,prev);if(pass&&!uc.ok){pt+=Math.floor((e.pb||0)*(x.mul||1))}
+   const day=wibDay(),ds=uc.dd&&uc.dd.d===day?uc.dd.s:0;const dc=x.dcap||3000;const gl=(x.ud||(x.ud={}))[u.id]=((x.ud||{})[u.id]&&x.ud[u.id].d===day)?x.ud[u.id]:{d:day,s:0};
+   if(gl.s+sal>dc){sal=Math.max(0,dc-gl.s);note='Batas saldo ujian harian tercapai'}gl.s+=sal;
+   if(sal>0)credit(u,sal,'Hadiah ujian: '+e.t,'EX'+now.toString(36).toUpperCase());u.pt=(u.pt||0)+pt}
+  else note='Nilai belum melampaui rekor terbaikmu ('+prev+'), hadiah tidak bertambah';
+  uc.n++;uc.l=now;if(score>uc.b)uc.b=score;if(pass)uc.ok=1;
+  const rec={id:'R'+(++x.seq).toString(36)+now.toString(36).slice(-3),t:now,u:u.id,n:u.name,e:e.id,en:e.t,s:score,g:g.g,pr:g.p,ok:pass?1:0,c,w,b:bl,tm:el,sal,pt,fl:late?'late':fast?'fast':'',nq:at.qs.length};
+  x.res.unshift(rec);if(x.res.length>2500)x.res.length=2500;sv();
+  return J(r,200,{ok:1,res:rec,rv,note,bal:bal(u),pt:u.pt||0,best:uc.b,gs:x.gs})}
+ if(sub==='my'&&m==='GET'){const l=x.res.filter(i=>i.u===u.id).slice(0,60);return J(r,200,{list:l,pt:u.pt||0,gs:x.gs})}
+ if(sub==='top'&&m==='GET'){const arr=Object.values(db.users).filter(i=>(i.pt||0)>0).sort((a,c)=>(c.pt||0)-(a.pt||0)).slice(0,20);return J(r,200,{top:arr.map(i=>({n:i.name,v:i.pt||0,me:i.id===u.id}))})}
+ return ER(r,404,'Tidak ditemukan')}
+function exAdmin(r,u,b){const x=EXD(),act=String(b.act||'get');
+ try{
+ if(act==='cfg'){x.on=b.on?1:0;x.mul=Math.min(20,Math.max(.1,+b.mul||1));x.dcap=Math.min(1e7,Math.max(0,Math.floor(+b.dcap)||0));if(Array.isArray(b.gs)){const gs=b.gs.map(i=>({m:Math.min(100,Math.max(0,+i.m||0)),g:String(i.g||'').slice(0,3),p:String(i.p||'').slice(0,24)})).filter(i=>i.g).slice(0,10);if(gs.length&&gs.some(i=>i.m===0))x.gs=gs.sort((a,c)=>c.m-a.m)}sv();alog(u,'ujian','pengaturan umum')}
+ if(act==='save'){const old=x.list.find(i=>i.id===String(b.id||''));const e=exSan(b,old);if(old){Object.assign(old,e)}else{e.id='ex_'+Date.now().toString(36);x.list.push(e)}sv();alog(u,'ujian','simpan '+e.t)}
+ if(act==='del'){const e=x.list.find(i=>i.id===String(b.id));if(e&&e.bi)return ER(r,400,'Ujian bawaan tidak bisa dihapus, nonaktifkan saja');x.list=x.list.filter(i=>i.id!==String(b.id));sv();alog(u,'ujian','hapus '+b.id)}
+ if(act==='toggle'){const e=x.list.find(i=>i.id===String(b.id));if(e){e.on=e.on?0:1;sv()}}
+ if(act==='delres'){const ids=new Set((Array.isArray(b.ids)?b.ids:[b.id]).map(String));x.res=x.res.filter(i=>!ids.has(i.id));sv();alog(u,'ujian','hapus hasil '+ids.size)}
+ if(act==='reset'){const t=db.users[String(b.uid)];if(t){const a=x.uc[t.id];if(a){if(b.eid)delete a[String(b.eid)];else delete x.uc[t.id]}sv();alog(u,'ujian','reset percobaan '+t.id)}}
+ if(act==='pt'){const t=db.users[String(b.uid)];if(!t)return ER(r,404,'Pengguna tidak ada');t.pt=Math.max(0,(t.pt||0)+Math.max(-1e7,Math.min(1e7,Math.floor(+b.a)||0)));sv();alog(u,'ujian','poin '+b.a+' ke '+t.id)}
+ if(act==='ann'){const e=x.list.find(i=>i.id===String(b.id));if(!e)return ER(r,404,'Ujian tidak ada');const lk=String(b.link||'').slice(0,300);say('📝 UJIAN PRIVAT: "'+e.t+'" dibuka. Token: '+e.pw+(e.dur?' | Durasi '+e.dur+' menit':'')+(lk?' | Link: '+lk:'')+'. Buka menu Ujian Astra lalu masukkan token, atau buka link/pindai QR.');alog(u,'ujian','umumkan '+e.t)}
+ if(act==='full'){const e=x.list.find(i=>i.id===String(b.id));return J(r,200,{ok:1,e})}
+ }catch(e){return ER(r,400,e.message)}
+ const res=x.res,st={};for(const e of x.list)st[e.id]={n:0,s:0,p:0,hi:0,lo:101,gd:{}};
+ for(const i of res){const s=st[i.e];if(!s)continue;s.n++;s.s+=i.s;s.p+=i.ok;s.hi=Math.max(s.hi,i.s);s.lo=Math.min(s.lo,i.s);s.gd[i.g]=(s.gd[i.g]||0)+1}
+ const rp={};for(const i of res){const o=rp[i.u]||(rp[i.u]={u:i.u,n:i.n,k:0,s:0,p:0,sal:0,pt:0});o.k++;o.s+=i.s;o.p+=i.ok;o.sal+=i.sal;o.pt+=i.pt}
+ const q=String(b.q||'').toLowerCase(),fe=String(b.e||''),lim=Math.min(2500,Math.max(10,Math.floor(+b.lim)||200));
+ const lst=res.filter(i=>(!fe||i.e===fe)&&(!q||i.n.toLowerCase().includes(q)||i.u===q)).slice(0,lim);
+ return J(r,200,{ok:1,on:!!x.on,mul:x.mul,dcap:x.dcap,gs:x.gs,total:res.length,exams:x.list.map(e=>({id:e.id,t:e.t,cat:e.cat,acc:e.acc,on:e.on,bi:e.bi,n:(e.n||0)+e.q.length,dur:e.dur,pass:e.pass,sal:e.sal,pt:e.pt,nq:e.q.length,src:e.src,st:st[e.id]})),
+  res:lst,rapor:Object.values(rp).map(o=>({...o,avg:Math.round(o.s/o.k*10)/10})).sort((a,c)=>c.avg-a.avg).slice(0,300),banks:Object.keys(EXLB).map(k=>({k,n:k==='mtk'?'acak':(EXP[k]||[]).length,l:EXLB[k]}))})}
+
 srv.on('upgrade',(q,sock)=>{
  const U=new URL(q.url,'http://x'),k=db.tok[U.searchParams.get('t')],u=k&&db.users[k.id];
  if(U.pathname!=='/ws'||!u||k.ep!==u.ep||!q.headers['sec-websocket-key']){sock.destroy();return}
@@ -798,6 +1042,7 @@ function h(q,r,b){
   if(S[2]==='title'&&m==='POST'){const id=String(b.id||'');if(!id){u.ttl='';sv();return J(r,200,{ok:1,ttl:''})}const bd=BADGES.find(x=>x[0]===id);if(!bd||!bd[3](u))return ER(r,400,'Lencana belum kamu dapatkan');u.ttl=id;sv();return J(r,200,{ok:1,ttl:id})}
   if(S[2]==='lb'&&m==='GET'){const k=['streak','coin','race'].includes(S[3])?S[3]:'streak',arr=fxLb(k),wk=fxWk(),i=arr.findIndex(x=>x.id===u.id);return J(r,200,{k,top:arr.slice(0,10).map(x=>({n:x.n,v:x.v,t:x.t,me:x.id===u.id})),me:i>=0?{rank:i+1,v:arr[i].v}:null,wk})}
   return ER(r,404,'Tidak ditemukan')}
+ if(c==='ex')return exRoute(r,u,S,m,b);
  if(c==='ont')return otRoute(r,u,S,m,b);
  if(c==='gm'&&S[2]==='race'&&m==='POST'){const cf=fxCfg().race;if(!cf.on)return ER(r,403,'Balapan sedang ditutup');const oc=gClients().find(o=>o.u.id===u.id);if(!oc)return ER(r,400,'Masuk dulu ke Brohaven');const g=gmOf(u),now=Date.now();
   if(S[3]==='start'){if(oc.g.rm!=='w'||gDist(oc,RACE_ST[0],RACE_ST[1])>28)return ER(r,400,'Dekati garis start dulu');oc.g.rs=now;return J(r,200,{ok:1,pts:RACE_PTS})}
@@ -1055,6 +1300,7 @@ function h(q,r,b){
    const id=cr.randomBytes(8).toString('hex'),now=Date.now();for(const f in wpPend)if(now-wpPend[f].t>18e5){wpUnl(wpTmp(f));delete wpPend[f]}
    const ks=Object.keys(wpPend);while(ks.length>=2){const f=ks.shift();wpUnl(wpTmp(f));delete wpPend[f]}
    wpBusy=1;wpDl(String(b.url||'').trim(),id).then(o=>{wpPend[id]={t:Date.now(),n:o.n,total:o.n,mime:o.mime,done:1,src:String(b.url||'').trim().slice(0,2000)};J(r,200,{ok:1,fid:id,size:o.n,mime:o.mime,name:o.name})}).catch(e=>ER(r,400,e.message||'Gagal mengunduh link')).finally(()=>{wpBusy=0});return}
+  if(a==='ex'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');return exAdmin(r,u,b)}
   if(a==='ot'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const cf=OTC(),act=String(b.act||'get');
    if(act==='set'){cf.on=b.on?1:0;cf.mul=Math.min(10,Math.max(.1,+b.mul||1));cf.cap=Math.min(100000,Math.max(100,Math.floor(+b.cap)||6000));sv();if(!cf.on)otClients().forEach(c=>{wsend(c,{t:'off',b:'Ontel Rider ditutup oleh Owner'});try{c.sock.end()}catch{}});alog(u,'ontel rider',cf.on?'dibuka x'+cf.mul+' batas '+cf.cap:'ditutup')}
    if(act==='give'){const t=db.users[String(b.id)];if(!t)return ER(r,404,'Pengguna tidak ada');const a2=Math.max(-1e6,Math.min(1e6,Math.floor(+b.a)||0)),o2=otOf(t);o2.c=Math.max(0,o2.c+a2);sv();alog(u,'ontel rider','koin '+a2+' ke '+t.id)}

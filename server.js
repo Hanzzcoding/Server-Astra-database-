@@ -15,7 +15,7 @@ const rpipe=a=>fetch(RU+'/pipeline',{method:'POST',headers:{authorization:'Beare
 const rep=function(k,v){return k==='b'&&MK.includes(this.k)?undefined:v};
 /* Data dipecah jadi beberapa kunci kecil (foto profil, background, data sinkron tiap pengguna, chat komunitas, tiap chat pribadi)
    supaya tidak melewati batas ukuran satu permintaan Upstash dan tidak ada data yang hilang saat server restart. */
-const HEAVY=['avatar','bg','wall','cls'];
+const HEAVY=['avatar','bg','wall','cls','btj'];
 /* ===== file video wallpaper: disimpan di disk (hemat RAM), cadangan di Upstash per potongan ===== */
 const path=require('path'),WPDIR=path.join(path.dirname(path.resolve(FILE)),'astra-wp'),WPRAW=450000,wpSent={},wpLeg=[];
 try{fs.mkdirSync(WPDIR,{recursive:true})}catch{}
@@ -904,6 +904,56 @@ function exAdmin(r,u,b){const x=EXD(),act=String(b.act||'get');
  return J(r,200,{ok:1,on:!!x.on,mul:x.mul,dcap:x.dcap,gs:x.gs,total:res.length,exams:x.list.map(e=>({id:e.id,t:e.t,cat:e.cat,acc:e.acc,on:e.on,bi:e.bi,n:(e.n||0)+e.q.length,dur:e.dur,pass:e.pass,sal:e.sal,pt:e.pt,nq:e.q.length,src:e.src,st:st[e.id]})),
   res:lst,rapor:Object.values(rp).map(o=>({...o,avg:Math.round(o.s/o.k*10)/10})).sort((a,c)=>c.avg-a.avg).slice(0,300),banks:Object.keys(EXLB).map(k=>({k,n:k==='mtk'?'acak':(EXP[k]||[]).length,l:EXLB[k]}))})}
 
+/* ===== ASTRA BEAT (mesin: YouTube resmi, API Data v3 + pemutar IFrame) ===== */
+const BTC=()=>{const c=db.mu||(db.mu={});if(c.on===undefined){c.on=1;c.key='';c.reg='ID';c.secs=[];c.pc={};c.ban=[];c.chips=['Relax','Feel good','Commute','Energi','Fokus','Pesta','Galau','Santai malam'];c.qd={d:'',n:0}}c.pc=c.pc||{};c.secs=c.secs||[];c.ban=c.ban||[];return c};
+const BTK=()=>BTC().key||process.env.YT_API_KEY||'';
+const btCache=new Map(),btRate={};
+const btGet=k=>{const o=btCache.get(k);return o&&Date.now()<o.e?o.v:null},btPut=(k,v,ttl)=>{if(btCache.size>600)btCache.delete(btCache.keys().next().value);btCache.set(k,{v,e:Date.now()+ttl})};
+const btDec=s=>String(s||'').replace(/&amp;/g,'&').replace(/&#39;|&apos;/g,"'").replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>');
+const btDur=s=>{const m=/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s||'');return m?(+m[1]||0)*3600+(+m[2]||0)*60+(+m[3]||0):0};
+const btId=s=>{s=String(s||'').trim();const m=/(?:youtu\.be\/|[?&]v=|embed\/|shorts\/|music\.youtube\.com\/watch\?v=)([\w-]{11})/.exec(s)||(/^[\w-]{11}$/.test(s)?[0,s]:null);return m?m[1]:''};
+async function btApi(path,params,cost){const key=BTK();if(!key)throw new Error('YouTube API key belum dipasang Owner');const c=BTC(),d=wibDay();if(c.qd.d!==d)c.qd={d,n:0};c.qd.n+=cost;
+ const u=new URL('https://www.googleapis.com/youtube/v3/'+path);for(const k in params)u.searchParams.set(k,params[k]);u.searchParams.set('key',key);
+ const r=await fetch(u,{signal:AbortSignal.timeout(9000)});const j=await r.json().catch(()=>({}));if(!r.ok){const m=(j.error&&j.error.message)||('HTTP '+r.status);throw new Error(/quota/i.test(m)?'Kuota YouTube hari ini habis, coba lagi besok':'YouTube: '+m.slice(0,120))}return j}
+const btTr=x=>({id:x.id,t:btDec(x.t).slice(0,120),a:btDec(x.a).replace(/ - Topic$/,'').slice(0,80),d:x.d||0});
+const btOk=t=>{const c=BTC();if(c.ban.includes(t.id))return false;const l=(t.t+' '+t.a).toLowerCase();return!c.ban.some(w=>w.length>3&&!/^[\w-]{11}$/.test(w)&&l.includes(w.toLowerCase()))};
+async function btSearch(q){q=String(q||'').trim().slice(0,100);const ck='s:'+q.toLowerCase();let v=btGet(ck);if(v)return v;
+ const j=await btApi('search',{part:'snippet',type:'video',videoCategoryId:'10',videoEmbeddable:'true',maxResults:'24',q,regionCode:BTC().reg||'ID'},100);
+ const ids=(j.items||[]).map(i=>i.id&&i.id.videoId).filter(Boolean);let dur={};if(ids.length){try{const d=await btApi('videos',{part:'contentDetails',id:ids.join(',')},1);for(const i of d.items||[])dur[i.id]=btDur(i.contentDetails&&i.contentDetails.duration)}catch{}}
+ v=(j.items||[]).filter(i=>i.id&&i.id.videoId).map(i=>btTr({id:i.id.videoId,t:i.snippet.title,a:i.snippet.channelTitle,d:dur[i.id.videoId]})).filter(btOk);btPut(ck,v,12*36e5);return v}
+async function btPop(){let v=btGet('pop');if(v)return v;const j=await btApi('videos',{part:'snippet,contentDetails',chart:'mostPopular',videoCategoryId:'10',regionCode:BTC().reg||'ID',maxResults:'25'},1);
+ v=(j.items||[]).map(i=>btTr({id:i.id,t:i.snippet.title,a:i.snippet.channelTitle,d:btDur(i.contentDetails&&i.contentDetails.duration)})).filter(btOk);btPut('pop',v,3*36e5);return v}
+async function btMeta(id){let v=btGet('m:'+id);if(v)return v;const r=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{signal:AbortSignal.timeout(8000)});if(!r.ok)throw new Error('Video tidak ditemukan atau tidak bisa disematkan');const j=await r.json();v=btTr({id,t:j.title,a:j.author_name});btPut('m:'+id,v,24*36e5);return v}
+const btUser=u=>{try{return u.btj?JSON.parse(u.btj):{}}catch{return{}}};
+const btTrk=a=>(Array.isArray(a)?a:[]).map(x=>x&&/^[\w-]{11}$/.test(String(x.id))?{id:String(x.id),t:String(x.t||'').slice(0,120),a:String(x.a||'').slice(0,80),d:Math.max(0,Math.min(86400,Math.floor(+x.d)||0))}:null).filter(Boolean);
+async function btRoute(r,u,S,m,b){const c=BTC(),sub=S[2];if(!c.on&&!isRoot(u))return ER(r,403,'Astra Beat sedang ditutup Owner');
+ if(sub==='home'&&m==='GET'){let pop=[],err='';if(BTK()){try{pop=await btPop()}catch(e){err=e.message}}
+  const top=Object.entries(c.pc).sort((a,b2)=>b2[1].n-a[1].n).slice(0,20).map(([id,o])=>({id,t:o.t,a:o.a,d:o.d||0}));
+  return J(r,200,{on:!!c.on,key:!!BTK(),err,chips:c.chips,secs:c.secs.map(s=>({n:s.n,tr:s.tr})),pop,top})}
+ if(sub==='search'&&m==='POST'){const q=String(b.q||'').trim(),id=btId(q);if(id){try{return J(r,200,{list:[await btMeta(id)],link:1})}catch(e){return ER(r,400,e.message)}}
+  if(!q)return J(r,200,{list:[]});const k=u.id,n=Date.now(),h=btRate[k]=(btRate[k]||[]).filter(t=>n-t<6e4);if(h.length>=20)return ER(r,429,'Terlalu cepat mencari, tunggu sebentar');h.push(n);
+  try{return J(r,200,{list:await btSearch(q)})}catch(e){return ER(r,400,e.message)}}
+ if(sub==='meta'&&m==='POST'){const id=btId(b.u);if(!id)return ER(r,400,'Link atau ID YouTube tidak valid');try{return J(r,200,{t:await btMeta(id)})}catch(e){return ER(r,400,e.message)}}
+ if(sub==='lib'&&m==='GET'){const o=btUser(u);return J(r,200,{lk:o.lk||[],pl:o.pl||[],hs:o.hs||[],ts:o.ts||{}})}
+ if(sub==='lib'&&m==='POST'){const o={lk:btTrk(b.lk).slice(0,400),hs:btTrk(b.hs).slice(0,100),pl:(Array.isArray(b.pl)?b.pl:[]).slice(0,30).map(p=>({id:String(p.id||'').slice(0,20),n:String(p.n||'Playlist').slice(0,50),t:btTrk(p.t).slice(0,200)})),ts:{}};
+  const ts=b.ts&&typeof b.ts==='object'?b.ts:{};Object.entries(ts).sort((a,b2)=>(+b2[1]||0)-(+a[1]||0)).slice(0,60).forEach(([k,v])=>{if(/^[\w-]{11}$/.test(k))o.ts[k]=Math.min(99999,Math.floor(+v)||0)});
+  const j=JSON.stringify(o);if(j.length>400000)return ER(r,400,'Pustaka terlalu besar');u.btj=j;sv();return J(r,200,{ok:1})}
+ if(sub==='play'&&m==='POST'){const id=String(b.id||'');if(!/^[\w-]{11}$/.test(id))return ER(r,400,'ID tidak valid');const e=c.pc[id]||(c.pc[id]={n:0,t:String(b.t||'').slice(0,120),a:String(b.a||'').slice(0,80),d:Math.floor(+b.d)||0});e.n++;e.l=Date.now();
+  const ks=Object.keys(c.pc);if(ks.length>1500){ks.sort((a,b2)=>c.pc[a].n-c.pc[b2].n).slice(0,300).forEach(k=>delete c.pc[k])}sv();return J(r,200,{ok:1})}
+ return ER(r,404,'Tidak ditemukan')}
+async function btAdmin(r,u,b){const c=BTC(),act=String(b.act||'get');
+ try{
+ if(act==='set'){c.on=b.on?1:0;if(typeof b.key==='string'&&b.key.trim()){c.key=b.key.trim().slice(0,80);btCache.clear()}if(b.clearKey){c.key='';btCache.clear()}c.reg=String(b.reg||'ID').toUpperCase().slice(0,2);
+  if(Array.isArray(b.chips))c.chips=b.chips.map(x=>String(x).trim().slice(0,24)).filter(Boolean).slice(0,16);if(typeof b.ban==='string')c.ban=b.ban.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean).slice(0,200);sv();alog(u,'astra beat','pengaturan')}
+ if(act==='sec'){const n=String(b.n||'').trim().slice(0,40);if(!n)return ER(r,400,'Nama bagian kosong');const ids=[...new Set(String(b.links||'').split(/[\s,]+/).map(btId).filter(Boolean))].slice(0,30);const tr=[];for(const id of ids){try{tr.push(await btMeta(id))}catch{}}
+  const i=c.secs.findIndex(s=>s.n===n);if(i>=0)c.secs[i]={n,tr};else c.secs.push({n,tr});c.secs=c.secs.slice(0,12);sv();alog(u,'astra beat','bagian '+n+' ('+tr.length+' lagu)')}
+ if(act==='delsec'){c.secs=c.secs.filter(s=>s.n!==String(b.n));sv()}
+ if(act==='delplay'){delete c.pc[String(b.id)];sv()}
+ if(act==='test'){const t=await btSearch('lagu indonesia terbaru');return J(r,200,{ok:1,n:t.length})}
+ }catch(e){return ER(r,400,e.message)}
+ const top=Object.entries(c.pc).sort((a,b2)=>b2[1].n-a[1].n).slice(0,30).map(([id,o])=>({id,t:o.t,a:o.a,n:o.n}));
+ return J(r,200,{ok:1,on:!!c.on,hasKey:!!BTK(),k4:BTK().slice(-4),env:!c.key&&!!process.env.YT_API_KEY,reg:c.reg,chips:c.chips,ban:c.ban.join('\n'),secs:c.secs.map(s=>({n:s.n,k:s.tr.length,links:s.tr.map(t=>'https://youtu.be/'+t.id).join('\n')})),top,qd:c.qd,tot:Object.values(c.pc).reduce((a,o)=>a+o.n,0)})}
+
 srv.on('upgrade',(q,sock)=>{
  const U=new URL(q.url,'http://x'),k=db.tok[U.searchParams.get('t')],u=k&&db.users[k.id];
  if(U.pathname!=='/ws'||!u||k.ep!==u.ep||!q.headers['sec-websocket-key']){sock.destroy();return}
@@ -1043,6 +1093,7 @@ function h(q,r,b){
   if(S[2]==='lb'&&m==='GET'){const k=['streak','coin','race'].includes(S[3])?S[3]:'streak',arr=fxLb(k),wk=fxWk(),i=arr.findIndex(x=>x.id===u.id);return J(r,200,{k,top:arr.slice(0,10).map(x=>({n:x.n,v:x.v,t:x.t,me:x.id===u.id})),me:i>=0?{rank:i+1,v:arr[i].v}:null,wk})}
   return ER(r,404,'Tidak ditemukan')}
  if(c==='ex')return exRoute(r,u,S,m,b);
+ if(c==='bt')return btRoute(r,u,S,m,b).catch(e=>ER(r,500,e.message||'Gagal'));
  if(c==='ont')return otRoute(r,u,S,m,b);
  if(c==='gm'&&S[2]==='race'&&m==='POST'){const cf=fxCfg().race;if(!cf.on)return ER(r,403,'Balapan sedang ditutup');const oc=gClients().find(o=>o.u.id===u.id);if(!oc)return ER(r,400,'Masuk dulu ke Brohaven');const g=gmOf(u),now=Date.now();
   if(S[3]==='start'){if(oc.g.rm!=='w'||gDist(oc,RACE_ST[0],RACE_ST[1])>28)return ER(r,400,'Dekati garis start dulu');oc.g.rs=now;return J(r,200,{ok:1,pts:RACE_PTS})}
@@ -1300,6 +1351,7 @@ function h(q,r,b){
    const id=cr.randomBytes(8).toString('hex'),now=Date.now();for(const f in wpPend)if(now-wpPend[f].t>18e5){wpUnl(wpTmp(f));delete wpPend[f]}
    const ks=Object.keys(wpPend);while(ks.length>=2){const f=ks.shift();wpUnl(wpTmp(f));delete wpPend[f]}
    wpBusy=1;wpDl(String(b.url||'').trim(),id).then(o=>{wpPend[id]={t:Date.now(),n:o.n,total:o.n,mime:o.mime,done:1,src:String(b.url||'').trim().slice(0,2000)};J(r,200,{ok:1,fid:id,size:o.n,mime:o.mime,name:o.name})}).catch(e=>ER(r,400,e.message||'Gagal mengunduh link')).finally(()=>{wpBusy=0});return}
+  if(a==='bt'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');return btAdmin(r,u,b).catch(e=>ER(r,500,e.message))}
   if(a==='ex'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');return exAdmin(r,u,b)}
   if(a==='ot'){if(!isRoot(u))return ER(r,403,'Hanya Owner utama');const cf=OTC(),act=String(b.act||'get');
    if(act==='set'){cf.on=b.on?1:0;cf.mul=Math.min(10,Math.max(.1,+b.mul||1));cf.cap=Math.min(100000,Math.max(100,Math.floor(+b.cap)||6000));sv();if(!cf.on)otClients().forEach(c=>{wsend(c,{t:'off',b:'Ontel Rider ditutup oleh Owner'});try{c.sock.end()}catch{}});alog(u,'ontel rider',cf.on?'dibuka x'+cf.mul+' batas '+cf.cap:'ditutup')}

@@ -15,7 +15,7 @@ const rpipe=a=>fetch(RU+'/pipeline',{method:'POST',headers:{authorization:'Beare
 const rep=function(k,v){return k==='b'&&MK.includes(this.k)?undefined:v};
 /* Data dipecah jadi beberapa kunci kecil (foto profil, background, data sinkron tiap pengguna, chat komunitas, tiap chat pribadi)
    supaya tidak melewati batas ukuran satu permintaan Upstash dan tidak ada data yang hilang saat server restart. */
-const HEAVY=['avatar','bg','wall','cls','btj','brn'];
+const HEAVY=['avatar','bg','wall','cls','btj','brn','ch0','ch1','ch2','ch3','prf','cwp'];
 /* ===== file video wallpaper: disimpan di disk (hemat RAM), cadangan di Upstash per potongan ===== */
 const path=require('path'),WPDIR=path.join(path.dirname(path.resolve(FILE)),'astra-wp'),WPRAW=450000,wpSent={},wpLeg=[];
 try{fs.mkdirSync(WPDIR,{recursive:true})}catch{}
@@ -1040,7 +1040,16 @@ const BRN={facts:4000,traits:300,stories:2500,eps:2500};
 function brnMerge(a,b){const o={facts:brnCl([...(a.facts||[]),...(b.facts||[])],BRN.facts),traits:brnCl([...(a.traits||[]),...(b.traits||[])],BRN.traits),stories:brnCl([...(a.stories||[]),...(b.stories||[])],BRN.stories),eps:{}};
  o.style=String((b.style||a.style||'')).slice(0,200);const e={...(a.eps||{})};for(const k in(b.eps||{})){const v=b.eps[k];if(v&&typeof v==='object'&&(!e[k]||(+v.t||0)>(+e[k].t||0)))e[k]={t:+v.t||0,s:String(v.s||'').slice(0,240)}}
  const ks=Object.keys(e).sort((x,y)=>(e[y].t||0)-(e[x].t||0)).slice(0,BRN.eps);ks.forEach(k=>{if(/^[\w-]{1,40}$/.test(k))o.eps[k]=e[k]});o.u=Date.now();return o}
+
+/* ---- pencarian web dari server (tanpa batas CORS): DuckDuckGo + Wikipedia ---- */
+const WSC=new Map(),WSR=new Map();
+const wsDec=t=>String(t).replace(/<[^>]+>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#x27;|&#39;/g,"'").replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
+async function wsFetch(url,ms,hd){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms||7000);try{const r=await fetch(url,{signal:c.signal,headers:{'user-agent':'Mozilla/5.0 (compatible; AstraBot/1.0)','accept-language':'id,en;q=0.8',...(hd||{})}});if(!r.ok)throw new Error('HTTP '+r.status);return r}finally{clearTimeout(t)}}
+async function wsDdg(q){try{const r=await wsFetch('https://html.duckduckgo.com/html/?kl=id-id&q='+encodeURIComponent(q),7000),h=await r.text(),out=[],re=/<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;let m;while((m=re.exec(h))&&out.length<8){let u=m[1].replace(/&amp;/g,'&');const g=/[?&]uddg=([^&]+)/.exec(u);if(g)try{u=decodeURIComponent(g[1])}catch(e){}if(u.startsWith('//'))u='https:'+u;if(!/^https?:\/\//.test(u))continue;out.push({title:wsDec(m[2]).slice(0,140),url:u,snippet:wsDec(m[3]).slice(0,500)})}return out}catch(e){return[]}}
+async function wsWiki(q,l){try{const r=await wsFetch('https://'+l+'.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch='+encodeURIComponent(q)+'&gsrlimit=4&prop=extracts|info&exintro=1&explaintext=1&exchars=700&inprop=url&format=json',6000),o=await r.json();return Object.values((o.query&&o.query.pages)||{}).sort((a,b)=>a.index-b.index).map(p=>({title:p.title+' - Wikipedia',url:p.fullurl,snippet:String(p.extract||'').slice(0,600)})).filter(x=>x.snippet)}catch(e){return[]}}
+async function wsSearch(q){const k=q.toLowerCase();const c=WSC.get(k);if(c&&Date.now()-c.t<6e5)return c.r;const [a,b,d]=await Promise.all([wsDdg(q),wsWiki(q,'id'),wsWiki(q,'en')]);const seen=new Set(),out=[];for(const x of[...a,...b,...d])if(x.url&&!seen.has(x.url)){seen.add(x.url);out.push(x)}if(WSC.size>300)WSC.clear();WSC.set(k,{t:Date.now(),r:out});return out}
 async function aiRoute(r,u,S,m,b){const sub=S[2];
+ if(sub==='search'&&m==='POST'){const q=String(b.q||'').trim().slice(0,200);if(q.length<2)return ER(r,400,'Kata kunci kosong');const now=Date.now(),w=WSR.get(u.id)||[],w2=w.filter(t=>now-t<6e4);if(w2.length>=20&&!isRoot(u))return ER(r,429,'Terlalu banyak pencarian, tunggu sebentar');w2.push(now);WSR.set(u.id,w2);return J(r,200,{results:(await wsSearch(q)).slice(0,Math.max(1,Math.min(12,+b.n||8)))})}
  if(sub==='chat'&&m==='POST')return aiChat(r,u,b);
  if(sub==='status'&&m==='GET'){const c=AIC(),d=wibDay(),q=u.aiq&&u.aiq.d===d?u.aiq.n:0;return J(r,200,{on:!!c.on&&aiProv().length>0,cap:c.cap,used:q,mem:brnLoad(u).facts?brnLoad(u).facts.length:0})}
  if(sub==='brain'&&m==='GET')return J(r,200,brnLoad(u));
@@ -1594,10 +1603,27 @@ function h(q,r,b){
  if(c==='password'&&m==='POST'){if(ph(String(b.old||''),u.salt)!==u.ph)return ER(r,403,'Password lama salah');const n=String(b.new||'');if(n.length<6)return ER(r,400,'Password baru minimal 6 karakter');u.salt=cr.randomBytes(16).toString('hex');u.ph=ph(n,u.salt);sv();return J(r,200,{ok:1})}
  if(c==='sync'&&m==='POST'){if(JSON.stringify(b.data||{}).length>6e5)return ER(r,413,'Data sinkron terlalu besar');bal(u);const d={...(b.data||{})};delete d.saldo;delete d.tx;if(!u.pl&&d.plan&&d.plan!=='free'&&RL.includes(d.plan))u.pl={id:d.plan,exp:+d.planExp||0};d.plan=planOf(u);d.planExp=pexpOf(u);u.data=d;sv();return J(r,200,{ok:1})}
  if(c==='cloud'){
-  if(m==='POST'){let cl={};try{cl=JSON.parse(u.cls||'{}')}catch(e){}
-   for(const[k,l,ty]of[['chats',7e5,'a'],['stk',3e5,'a'],['ai',4e3,'o']]){if(b[k]==null)continue;if(ty==='a'?!Array.isArray(b[k]):(typeof b[k]!=='object'||Array.isArray(b[k])))return ER(r,400,'Format '+k+' salah');if(JSON.stringify(b[k]).length>l)return ER(r,413,'Data '+k+' terlalu besar');cl[k]=b[k]}
-   cl.t=Date.now();u.cls=JSON.stringify(cl);sv();return J(r,200,{ok:1,t:cl.t})}
-  let cl={};try{cl=JSON.parse(u.cls||'{}')}catch(e){}return J(r,200,cl)}
+  let cl={};try{cl=JSON.parse(u.cls||'{}')}catch(e){}
+  const chGet=()=>{let a=[];for(let i=0;i<4;i++){try{const x=JSON.parse(u['ch'+i]||'[]');if(Array.isArray(x))a=a.concat(x)}catch(e){}}if(!a.length&&Array.isArray(cl.chats))a=cl.chats.slice();return a};
+  const chPut=list=>{list.sort((a,b)=>(b.ts||0)-(a.ts||0));const out=[[],[],[],[]];let i=0,len=2;for(const c of list.slice(0,400)){const t=JSON.stringify(c);if(t.length>5.5e5)continue;if(len+t.length+1>5.8e5){i++;len=2}if(i>3)break;out[i].push(c);len+=t.length+1}for(let k=0;k<4;k++)u['ch'+k]=out[k].length?JSON.stringify(out[k]):'';delete cl.chats};
+  const tb=()=>{try{return u.tomb&&typeof u.tomb==='object'?u.tomb:(u.tomb={})}catch(e){return u.tomb={}}};
+  if(S[2]==='wall'){if(m==='POST'){if(b.cwp===''||b.cwp===null){u.cwp='';sv();return J(r,200,{ok:1})}if(typeof b.cwp!=='string'||b.cwp.length>9e5||!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(b.cwp))return ER(r,400,'Gambar wallpaper tidak valid atau terlalu besar (maks sekitar 650 KB)');u.cwp=b.cwp;sv();return J(r,200,{ok:1})}return J(r,200,{cwp:u.cwp||''})}
+  if(m==='POST'){
+   if(b.chats!=null){if(!Array.isArray(b.chats))return ER(r,400,'Format chats salah');if(JSON.stringify(b.chats).length>3e6)return ER(r,413,'Data chats terlalu besar');
+    const T=tb(),mp=new Map();for(const c of chGet())if(c&&c.id&&!T[c.id])mp.set(String(c.id),c);
+    for(const c of b.chats){if(!c||c.id==null||!Array.isArray(c.msgs))continue;const id=String(c.id);if(T[id]&&T[id]>=(+c.ts||0))continue;const o=mp.get(id);if(!o||(+c.ts||0)>=(+o.ts||0)||c.msgs.length>(o.msgs||[]).length)mp.set(id,c)}
+    if(Array.isArray(b.del))for(const x of b.del.slice(0,500)){const id=String(x).slice(0,60);T[id]=Date.now();mp.delete(id)}
+    const ks=Object.keys(T);if(ks.length>800)ks.sort((a,c)=>T[a]-T[c]).slice(0,ks.length-800).forEach(k=>delete T[k]);
+    chPut([...mp.values()])}
+   else if(Array.isArray(b.del)&&b.del.length){const T=tb(),mp=new Map(chGet().map(c=>[String(c.id),c]));for(const x of b.del.slice(0,500)){const id=String(x).slice(0,60);T[id]=Date.now();mp.delete(id)}chPut([...mp.values()])}
+   for(const[k,l,ty]of[['stk',3e5,'a'],['ai',4e3,'o']]){if(b[k]==null)continue;if(ty==='a'?!Array.isArray(b[k]):(typeof b[k]!=='object'||Array.isArray(b[k])))return ER(r,400,'Format '+k+' salah');if(JSON.stringify(b[k]).length>l)return ER(r,413,'Data '+k+' terlalu besar');cl[k]=b[k]}
+   if(b.prefs&&typeof b.prefs==='object'&&!Array.isArray(b.prefs)){let pf={};try{pf=JSON.parse(u.prf||'{}')}catch(e){}
+    for(const k in b.prefs){if(!/^[A-Za-z0-9_:\-@.]{1,70}$/.test(k))continue;const x=b.prefs[k];if(!x||typeof x!=='object')continue;const t=+x.t||0;if(!pf[k]||t>=(+pf[k].t||0)){if(JSON.stringify(x.v===undefined?null:x.v).length>60000)continue;pf[k]={v:x.v===undefined?null:x.v,t}}}
+    const ks=Object.keys(pf);if(ks.length>120)ks.sort((a,c)=>(pf[a].t||0)-(pf[c].t||0)).slice(0,ks.length-120).forEach(k=>delete pf[k]);
+    let js=JSON.stringify(pf);if(js.length>4e5)return ER(r,413,'Pengaturan terlalu besar');u.prf=js}
+   cl.t=Date.now();u.cls=JSON.stringify(cl);sv();return J(r,200,{ok:1,t:cl.t,n:chGet().length})}
+  let pf={};try{pf=JSON.parse(u.prf||'{}')}catch(e){}
+  return J(r,200,{...cl,chats:chGet(),prefs:pf,del:Object.keys(tb()),cw:!!u.cwp})}
  if(c==='logoutall'){u.ep++;sv();return J(r,200,{ok:1})}
  if(c==='delete'&&m==='POST'){delete db.users[u.id];delete db.mail[u.email];sv();return J(r,200,{ok:1})}
  if(c==='status'){

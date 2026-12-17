@@ -6,7 +6,7 @@ const OWN=(process.env.OWNERS||'').toLowerCase().split(',').filter(Boolean);
 const MK=['img','vid','file','aud'];
 let db={users:{},mail:{},tok:{},com:[],dm:{},next:100001};try{db=JSON.parse(fs.readFileSync(FILE))}catch(e){if(fs.existsSync(FILE))console.error('PERINGATAN: berkas data rusak ('+e.message+'), mencoba cadangan');try{db=JSON.parse(fs.readFileSync(FILE+'.tmp'))}catch{}}
 const MX=()=>{for(const id in db.users){const u=db.users[id],d=u.data||{};if(!u.pl&&d.plan&&d.plan!=='free')u.pl={id:d.plan,exp:+d.planExp||0}}db.vip=db.vip||{};db.used=db.used||{};db.codes=db.codes||{};const n=Date.now();for(const t in db.tok)if(!db.tok[t].c)db.tok[t].c=n};MX();
-const clean=()=>{const f=a=>(a||[]).filter(m=>!MK.includes(m.k)||m.b);db.com=f(db.com);for(const k in db.dm)db.dm[k]=f(db.dm[k])};clean();
+const clean=()=>{db.zs=(db.zs||[]).filter(s=>s.exp>Date.now()&&(s.k==='text'||s.b));const f=a=>(a||[]).filter(m=>!MK.includes(m.k)||m.b);db.com=f(db.com);for(const k in db.dm)db.dm[k]=f(db.dm[k])};clean();
 let dirty=0,lastUp=0,loaded=!process.env.UPSTASH_REDIS_REST_URL;const sv=()=>dirty=1,fast=()=>{dirty=1;lastUp=0};
 // Penyimpanan permanen (opsional, gratis): isi env UPSTASH_REDIS_REST_URL dan UPSTASH_REDIS_REST_TOKEN
 const RU=process.env.UPSTASH_REDIS_REST_URL,RT=process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -95,7 +95,7 @@ async function loadUp(){const r=await rcmd(['GET','astra-db']);if(r.error||(r.re
  m.com=vals['astra-com']?JSON.parse(vals['astra-com']):[];m.dm={};for(const k of m.dmk||[])m.dm[k]=vals['astra-dm:'+k]?JSON.parse(vals['astra-dm:'+k]):[];
  for(const id in m.users){const u=m.users[id];for(const f of u._h||[]){const v=vals['astra-u:'+id+':'+f];if(v==null)continue;u[f]=(f==='data'||f==='stx')?JSON.parse(v):v}delete u._h;if(!u.data)u.data={}}
  delete m.dmk;db=m;MX();clean();await loadCfg();await loadXt();try{const rw=await rcmd(['GET','astra-wal']);if(rw.result){sent['astra-wal']=rw.result;reconcile(JSON.parse(rw.result),'Upstash (cadangan)')}}catch(e){}}
-setInterval(async()=>{if(!dirty||busy)return;busy=1;try{writeLocal();if(RU&&Date.now()-lastUp>12000){dirty=0;lastUp=Date.now();if(!await pushUp())dirty=1}else if(!RU)dirty=0}catch(e){console.error(e.message)}busy=0},2000);
+let lastLoc=0;setInterval(async()=>{if(!dirty||busy)return;busy=1;try{const n=Date.now(),loc=n-lastLoc>(RU?45000:6000);if(loc){lastLoc=n;writeLocal()}if(RU){if(n-lastUp>12000){dirty=0;lastUp=n;if(!await pushUp())dirty=1}}else if(loc)dirty=0}catch(e){console.error(e.message)}busy=0},2000);
 /* token login: buang yang sudah lama dan batasi per akun supaya data tidak membengkak */
 function pruneTok(){const n=Date.now(),per={};const ks=Object.keys(db.tok).sort((a,b)=>(db.tok[b].c||0)-(db.tok[a].c||0));let ch=0;for(const t of ks){const k=db.tok[t];per[k.id]=(per[k.id]||0)+1;if(n-(k.c||0)>60*864e5||per[k.id]>8||!db.users[k.id]){delete db.tok[t];ch=1}}if(ch)sv()}
 setInterval(pruneTok,36e5);
@@ -1064,6 +1064,70 @@ async function aiAdmin(r,u,b){const c=AIC(),act=String(b.act||'get');
  let tot=0,usr=0;const d=wibDay();for(const id in db.users){const x=db.users[id];if(x.aiq&&x.aiq.d===d){tot+=x.aiq.n;usr++}}
  return J(r,200,{ok:1,on:!!c.on,cap:c.cap,pv:c.pv.map(p=>({n:p.n,url:p.url,model:p.model,on:p.on!==0,k4:String(p.key).slice(-4)})),env:{gemini:!!process.env.GEMINI_API_KEY,groq:!!process.env.GROQ_API_KEY,openrouter:!!process.env.OPENROUTER_API_KEY},st:c.st,today:{n:tot,u:usr}})}
 
+/* ===== CHAT ZIK (server) ===== */
+const zpb=p=>{const o=pub(p);delete o.avatar;return o};
+const zOnl=id=>{for(const c of clients)if(c.r==='zik'&&c.u.id===id)return true;return false};
+const castZ=(ids,o)=>{const t=JSON.stringify(o);clients.forEach(c=>{if(c.r==='zik'&&ids.includes(c.u.id))try{wsend(c,o,t)}catch{wsend(c,o)}})};
+const zKey=(a,b)=>[a,b].sort().join('-');
+const zOut=(x,lite)=>{const{hu,...o}=x;if(MK.includes(o.k)&&o.b&&(lite||o.b.length>3e4)&&!(o.k==='stk')){o.sz=o.b.length;o.b='';o.mh=1}return o};
+const zRL=new Map();
+const zSeen=(u,p)=>{const s=p.zpr||{};return s.ls===0||(u.zpr||{}).ls===0?{}:zOnl(p.id)?{on:1}:{ls:p.ls||0}};
+function zJoin(c){const u=c.u,n=Date.now();u.zd||={};(u.fr||[]).forEach(f=>{u.zd[f]=n});castZ(u.fr||[],{t:'zs',p:u.id,d:n});castZ(u.fr||[],{t:'zp',p:u.id,on:1})}
+function zLeft(c){const u=c.u;if(!zOnl(u.id)){u.ls=Date.now();castZ(u.fr||[],{t:'zp',p:u.id,on:0,ls:u.ls})}}
+function zStLive(){const n=Date.now();if((db.zs||[]).some(s=>s.exp<=n))db.zs=db.zs.filter(s=>s.exp>n)}
+function zkRoute(r,u,m,b,S,P){
+ const a=S[2],now=Date.now();u.zd||={};u.zr||={};u.zp||={};u.zst||=[];u.zb||=[];u.zc||={};u.zpr||={};u.fr||=[];
+ const isF=id=>u.fr.includes(id)&&db.users[id];
+ const vis=(L,o)=>L.filter(x=>x.t>(u.zc[o]||0)&&!(x.hu&&x.hu.includes(u.id)));
+ const peerInfo=p=>({pr:{d:(p.zd||{})[u.id]||0,r:(p.zpr||{}).rr===0?0:(p.zr||{})[u.id]||0},...zSeen(u,p),p:zpb(p),bl:u.zb.includes(p.id)?1:0})
+ const findMsg=(L,i)=>L.find(x=>String(x.i)===String(i));
+ if(m==='GET'&&a==='chats'){
+  const out=[];for(const f of u.fr){const p=db.users[f];if(!p)continue;const L=db.dm[zKey(u.id,f)]||[],V=vis(L,f),last=V[V.length-1],st=u.zp[f]||{};
+   out.push({p:zpb(p),last:last?zOut(last,1):null,un:V.filter(x=>x.u===f&&x.t>(u.zr[f]||0)).length,pn:st.p?1:0,mu:st.m?1:0,ar:st.a?1:0,pr:{d:(p.zd||{})[u.id]||0,r:(p.zpr||{}).rr===0?0:(p.zr||{})[u.id]||0},...zSeen(u,p),bl:u.zb.includes(f)?1:0,wp:st.w||undefined})}
+  return J(r,200,{c:out,pf:{rr:u.zpr.rr!==0?1:0,ls:u.zpr.ls!==0?1:0},now,me:zpb(u)})}
+ if(m==='GET'&&a==='m'){const o=S[3],p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');const V=vis(db.dm[zKey(u.id,o)]||[],o),since=+P.get('since')||0,before=+P.get('before')||0;let out;
+  if(since)out=V.filter(x=>x.t>since);else{const W=before?V.filter(x=>x.t<before):V;out=W.slice(-50);var more=W.length>out.length}
+  return J(r,200,{m:out.map(x=>zOut(x)),more:!!more,...peerInfo(p),stars:u.zst.filter(k=>k.startsWith(o+'|')).map(k=>k.slice(o.length+1)),now})}
+ if(m==='GET'&&a==='media'){const o=S[3],p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');const x=findMsg(vis(db.dm[zKey(u.id,o)]||[],o),decodeURIComponent(S[4]||''));if(!x||!x.b)return ER(r,404,'Media sudah tidak tersedia (server pernah restart)');return J(r,200,{b:x.b})}
+ if(m==='POST'&&a==='send'){const o=S[3],p=isF(o);if(!p)return ER(r,403,'Tambahkan dulu sebagai teman untuk chat');
+  if(!valid(b.k,b.b,b.n))return ER(r,400,why(b.k,b.b,b.n));
+  if(isAB(u)&&(b.k!=='text'||String(b.b).length>500))return ER(r,400,'Selama di-ban hanya bisa kirim teks (maks 500 huruf)');
+  if(b.k==='aud'&&!isAdm(u)&&b.b.length>9e5)return ER(r,413,'Pesan suara terlalu panjang (maks sekitar 90 detik)');
+  const q=(zRL.get(u.id)||[]).filter(t=>now-t<10000);if(q.length>=25)return ER(r,429,'Terlalu cepat, tunggu sebentar');q.push(now);zRL.set(u.id,q);
+  const L=db.dm[zKey(u.id,o)]||=[];const mm={i:now+Math.random(),t:now,u:u.id,k:b.k,b:b.b,n:b.n};
+  if(b.dur>0&&b.dur<=900)mm.dur=Math.round(b.dur);
+  if(b.r&&typeof b.r==='object'){if(b.r.st){mm.r={st:1,u:String(b.r.u||'').slice(0,20),b:String(b.r.b||'').slice(0,100)}}else{const y=findMsg(L,b.r.i);if(y&&!y.dl)mm.r={i:y.i,u:y.u,k:y.k,b:y.k==='text'?String(y.b).slice(0,120):'',n:y.n?String(y.n).slice(0,60):undefined}}}
+  if(Array.isArray(b.wv)&&b.wv.length<=64)mm.wv=b.wv.map(v=>Math.max(0,Math.min(31,v|0)));
+  if(b.fw)mm.fw=1;
+  L.push(mm);capMedia(L);if(L.length>400)L.splice(0,L.length-400);
+  let dv=0;if(!p.zb||!p.zb.includes(u.id)){const pk=zOut(mm,mm.b&&mm.b.length>2e5);if(zOnl(o)){dv=1;(p.zd||={})[u.id]=now}castZ([o],{t:'zm',m:pk,from:u.id,to:o,u:{[u.id]:zpb(u)}});castZ([u.id],{t:'zm',m:zOut(mm,1),from:u.id,to:o,self:1});if(dv)castZ([u.id],{t:'zs',p:o,d:now})}
+  sv();return J(r,200,{ok:1,i:mm.i,t:mm.t,dv})}
+ if(m==='POST'&&a==='read'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');u.zr[o]=now;u.zd[o]=now;const p=db.users[o];castZ([o],{t:'zs',p:u.id,d:now,r:u.zpr.rr===0?undefined:now});castZ([u.id],{t:'zr',p:o});sv();return J(r,200,{ok:1})}
+ if(m==='POST'&&a==='typing'){const o=S[3];if(isF(o))castZ([o],{t:'zt',p:u.id,rec:b.rec?1:0});return J(r,200,{ok:1})}
+ if(m==='POST'&&a==='react'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const L=db.dm[zKey(u.id,o)]||[],x=findMsg(L,b.i);if(!x||x.dl)return ER(r,404,'Pesan tidak ditemukan');const e=String(b.e||'').slice(0,8);x.re||={};if(!e||x.re[u.id]===e)delete x.re[u.id];else x.re[u.id]=e;if(!Object.keys(x.re).length)delete x.re;castZ([u.id,o],{t:'zx',a:u.id,b:o,i:x.i,re:x.re||{}});sv();return J(r,200,{ok:1})}
+ if(m==='POST'&&a==='edit'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const x=findMsg(db.dm[zKey(u.id,o)]||[],b.i);if(!x||x.u!==u.id||x.k!=='text'||x.dl)return ER(r,403,'Pesan tidak bisa diedit');if(now-x.t>9e5)return ER(r,403,'Edit hanya bisa dalam 15 menit');const t=String(b.b||'').trim();if(!t||t.length>1000)return ER(r,400,'Teks tidak valid');x.b=t;x.ed=1;castZ([u.id,o],{t:'zx',a:u.id,b:o,i:x.i,tx:t,ed:1});sv();return J(r,200,{ok:1})}
+ if(m==='POST'&&a==='del'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const L=db.dm[zKey(u.id,o)]||[],x=findMsg(L,b.i);if(!x)return ER(r,404,'Pesan tidak ditemukan');
+  if(b.all){if(x.u!==u.id)return ER(r,403,'Hanya pesanmu sendiri');if(now-x.t>48*36e5)return ER(r,403,'Hapus untuk semua hanya dalam 48 jam');x.dl=1;x.k='text';x.b='';delete x.n;delete x.re;delete x.r;delete x.dur;delete x.fw;castZ([u.id,o],{t:'zx',a:u.id,b:o,i:x.i,dl:1})}
+  else{(x.hu||=[]).push(u.id);if(x.hu.length>=2){L.splice(L.indexOf(x),1)}castZ([u.id],{t:'zx',a:u.id,b:o,i:x.i,hide:1})}
+  sv();return J(r,200,{ok:1})}
+ if(m==='POST'&&a==='star'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const k=o+'|'+b.i,ix=u.zst.indexOf(k);if(ix>=0)u.zst.splice(ix,1);else{u.zst.push(k);if(u.zst.length>500)u.zst.shift()}sv();return J(r,200,{ok:1,on:ix<0?1:0})}
+ if(m==='GET'&&a==='stars'){const out=[],us={};for(const k of u.zst){const j=k.indexOf('|'),o=k.slice(0,j),i=k.slice(j+1),p=db.users[o];if(!p||!u.fr.includes(o))continue;const x=findMsg(vis(db.dm[zKey(u.id,o)]||[],o),i);if(x&&!x.dl){out.push({o,m:zOut(x)});us[o]=zpb(p)}}return J(r,200,{s:out,us})}
+ if(m==='POST'&&a==='set'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const s=u.zp[o]||={};if('p' in b){if(b.p&&!s.p&&Object.values(u.zp).filter(x=>x.p).length>=3)return ER(r,400,'Maksimal 3 chat disematkan');s.p=b.p?1:0}if('m' in b)s.m=b.m?1:0;if('a' in b)s.a=b.a?1:0;if('w' in b)s.w=String(b.w||'').slice(0,40)||undefined;sv();return J(r,200,{ok:1})}
+ if(m==='POST'&&a==='clear'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');u.zc[o]=now;sv();return J(r,200,{ok:1})}
+ if(m==='POST'&&a==='block'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const ix=u.zb.indexOf(o);if(ix>=0)u.zb.splice(ix,1);else u.zb.push(o);sv();return J(r,200,{ok:1,bl:ix<0?1:0})}
+ if(m==='POST'&&a==='prefs'){if('rr' in b)u.zpr.rr=b.rr?1:0;if('ls' in b)u.zpr.ls=b.ls?1:0;sv();return J(r,200,{ok:1})}
+ if(a==='st'){zStLive();const s2=S[3];
+  if(m==='GET'&&!s2){const out=[],us={[u.id]:zpb(u)};for(const s of db.zs||[]){if(s.u!==u.id){const o=db.users[s.u];if(!o||!u.fr.includes(s.u)||(o.zb||[]).includes(u.id)||u.zb.includes(s.u))continue;us[s.u]=zpb(o)}out.push({i:s.i,u:s.u,t:s.t,exp:s.exp,k:s.k,cap:s.cap,bg:s.bg,fc:s.fc,txt:s.k==='text'?s.b:undefined,seen:s.u===u.id||s.v[u.id]?1:0,vc:s.u===u.id?Object.keys(s.v).length:undefined})}return J(r,200,{s:out,us,now})}
+  if(m==='POST'&&s2==='new'){const k=b.k;if(!['text','img','vid'].includes(k))return ER(r,400,'Jenis status tidak valid');if(k==='text'){if(!String(b.b||'').trim()||String(b.b).length>700)return ER(r,400,'Teks status 1-700 huruf')}else{if(!valid(k,b.b,b.n))return ER(r,400,why(k,b.b,b.n));if(k==='img'&&b.b.length>7e5)return ER(r,413,'Foto status terlalu besar')}
+   if((db.zs||[]).filter(s=>s.u===u.id).length>=25)return ER(r,429,'Maksimal 25 status aktif');db.zs||=[];const s={i:'S'+now.toString(36)+Math.random().toString(36).slice(2,6),u:u.id,t:now,exp:now+864e5,k,b:String(b.b),cap:String(b.cap||'').slice(0,200),bg:/^[#\w(),. %-]{1,80}$/.test(b.bg||'')?b.bg:undefined,fc:/^#[0-9a-f]{3,8}$/i.test(b.fc||'')?b.fc:undefined,v:{}};db.zs.push(s);if(db.zs.length>400)db.zs.splice(0,db.zs.length-400);
+   castZ(u.fr.concat(u.id),{t:'zst',u:u.id});sv();return J(r,200,{ok:1,i:s.i})}
+  const s=(db.zs||[]).find(x=>x.i===s2);if(!s)return ER(r,404,'Status sudah berakhir');const own=s.u===u.id;if(!own&&!u.fr.includes(s.u))return ER(r,403,'Bukan temanmu');
+  if(m==='GET'&&S[4]==='m')return J(r,200,{b:s.b||''});
+  if(m==='POST'&&S[4]==='view'){if(!own&&!s.v[u.id]){s.v[u.id]=now;castZ([s.u],{t:'zsv',i:s.i,u:u.id});sv()}return J(r,200,{ok:1})}
+  if(m==='GET'&&S[4]==='views'){if(!own)return ER(r,403,'Hanya pemilik');return J(r,200,{v:Object.entries(s.v).map(([id,t])=>({p:db.users[id]?zpb(db.users[id]):{id,name:'?'},t})).sort((x,y)=>y.t-x.t)})}
+  if(m==='POST'&&S[4]==='del'){if(!own)return ER(r,403,'Hanya pemilik');db.zs=db.zs.filter(x=>x!==s);castZ(u.fr.concat(u.id),{t:'zst',u:u.id});sv();return J(r,200,{ok:1})}}
+ return ER(r,404,'Tidak ditemukan')}
+
 srv.on('upgrade',(q,sock)=>{
  const U=new URL(q.url,'http://x'),k=db.tok[U.searchParams.get('t')],u=k&&db.users[k.id];
  if(U.pathname!=='/ws'||!u||k.ep!==u.ep||!q.headers['sec-websocket-key']){sock.destroy();return}
@@ -1072,6 +1136,7 @@ srv.on('upgrade',(q,sock)=>{
  const rr=U.searchParams.get('r'),c={sock,u,r:rr};
  if(rr==='live'){c.host=U.searchParams.get('host')==='1'&&isRoot(u)&&!!live&&live.host===u.id;c.snap=U.searchParams.get('snap')==='1'}
  clients.add(c);if(c.r==='com'){if(!u.tos){u.tos=1;sv();say('👋 Selamat datang '+u.name+' di Komunitas ASTRA Live Chat!\n\n'+TOS)}wsend(c,{t:'tos',b:TOS})}
+ if(c.r==='zik')zJoin(c);
  if(c.r==='live')liveJoin(c);
  if(c.r==='game')gmJoin(c);
  if(c.r==='ont')otJoin(c);
@@ -1089,7 +1154,7 @@ srv.on('upgrade',(q,sock)=>{
   else if(op===1&&c.r==='game'){try{gmMsg(c,JSON.parse(pl.toString()))}catch{}}
   else if(op===1&&c.r==='ont'){try{otMsg(c,JSON.parse(pl.toString()))}catch{}}
   else if(op===2&&c.r==='live'&&c.host)hostBin(pl)}}catch(e){console.error('ws',e.message)}});
- const gone=()=>{if(clients.delete(c)){if(c.r==='live')liveLeft(c);if(c.r==='game')gmLeft(c);if(c.r==='ont')otLeft(c)}};sock.on('close',gone);sock.on('error',gone)});
+ const gone=()=>{if(clients.delete(c)){if(c.r==='live')liveLeft(c);if(c.r==='game')gmLeft(c);if(c.r==='ont')otLeft(c);if(c.r==='zik')zLeft(c)}};sock.on('close',gone);sock.on('error',gone)});
 setInterval(()=>clients.forEach(c=>{try{c.sock.write(Buffer.from([0x89,0]))}catch{}}),25000);
 /* reset chat komunitas tiap 2 jam sekali (batas genap WIB: 00.00, 02.00, ...). Hanya komunitas; akun, chat pribadi, dan pengaturan tidak disentuh */
 const wib=()=>String(Math.floor((Date.now()+7*36e5)/72e5));
@@ -1642,6 +1707,7 @@ function h(q,r,b){
  if(c==='chats')return J(r,200,u.fr.map(i=>db.users[i]).filter(Boolean).map(x=>{const L=db.dm[[u.id,x.id].sort().join('-')]||[],l=L[L.length-1],rd=(u.rd||{})[x.id]||0;const pv=!l?'':l.k==='text'?String(l.b).slice(0,60):l.k==='img'?'📷 Foto':l.k==='vid'?'🎥 Video':l.k==='stk'?'🌟 Stiker':l.k==='aud'?'🎤 Pesan suara':'📎 '+(l.n||'File');return{u:pub(x),p:pv,t:l?l.t:0,me:l?l.u===u.id:false,un:L.filter(m=>m.u===x.id&&m.t>rd).length}}).sort((a,b)=>b.t-a.t))
  if(c==='friends')return J(r,200,u.fr.map(i=>db.users[i]).filter(Boolean).map(pub));
  /* hapus pesan: POST /api/com/del atau /api/dm/<id>/del  body {i} */
+ if(c==='zk')return zkRoute(r,u,m,b,S,P);
  if(m==='POST'&&(c==='com'&&S[2]==='del'||c==='dm'&&S[3]==='del')){
   const id=+b.i,o=c==='dm'?S[2]:null;if(!isFinite(id))return ER(r,400,'ID pesan tidak valid');
   let L,key;if(c==='com')L=db.com;else{if(!db.users[o])return ER(r,404,'ID tidak ditemukan');key=[u.id,o].sort().join('-');L=db.dm[key]||[]}
@@ -1658,6 +1724,7 @@ function h(q,r,b){
   if(m==='POST'){
    if(!valid(b.k,b.b,b.n))return ER(r,400,why(b.k,b.b,b.n));
    if(c==='com'){const e=postCom(u,b.k,b.b,b.n);if(e)return ER(r,403,e)}else{if(b.k==='aud'&&!isAdm(u)&&b.b.length>AUDM)return ER(r,413,'Pesan suara member maksimal 30 detik');const mm={i:Date.now()+Math.random(),t:Date.now(),u:u.id,k:b.k,b:b.b,n:b.n};L.push(mm);capMedia(L);castU([u.id,S[2]],{t:'dm',from:u.id,to:S[2],m:mm,u:{[u.id]:pub(u)}});if(L.length>300)L.splice(0,L.length-300);sv()}
+   return J(r,200,{ok:1,m:[],u:{},ids:undefined,now:Date.now()})
   }
   if(c==='dm')(u.rd||={})[S[2]]=Date.now();
   const s=+P.get('since')||0,ms=L.filter(x=>x.t>s),us={};ms.forEach(x=>us[x.u]=pub(db.users[x.u]||{id:x.u,name:'?',role:'free'}));

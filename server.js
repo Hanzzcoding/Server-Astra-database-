@@ -1070,27 +1070,34 @@ const zOnl=id=>{for(const c of clients)if(c.r==='zik'&&c.u.id===id)return true;r
 const castZ=(ids,o)=>{const t=JSON.stringify(o);clients.forEach(c=>{if(c.r==='zik'&&ids.includes(c.u.id))try{wsend(c,o,t)}catch{wsend(c,o)}})};
 const zKey=(a,b)=>[a,b].sort().join('-');
 const zOut=(x,lite)=>{const{hu,...o}=x;if(MK.includes(o.k)&&o.b&&(lite||o.b.length>3e4)&&!(o.k==='stk')){o.sz=o.b.length;o.b='';o.mh=1}return o};
-const zRL=new Map();
+const zRL=new Map(),ZC=new Map();
+const zAct=v=>v&&(v===1||v>Date.now());
+const zLogCall=(c,st)=>{const L=db.dm[zKey(c.caller,c.peer)]||=[],now=Date.now();const mm={i:now+Math.random(),t:now,u:c.caller,k:'call',b:'',vid:c.vid?1:0,cs:st,dur:st==='ok'?Math.round((now-c.t1)/1000):0};L.push(mm);if(L.length>400)L.splice(0,L.length-400);castZ([c.caller,c.peer],{t:'zm',m:mm,from:c.caller,to:c.peer,u:{}});sv()};
+const zCallEnd=(uid,st,notify)=>{const c=ZC.get(uid);if(!c)return;ZC.delete(c.caller);ZC.delete(c.peer);clearTimeout(c.tm);const other=uid===c.caller?c.peer:c.caller;if(notify)castZ([other],{t:'zc',a:'end',cid:c.cid,why:st});if(c.st==='on')zLogCall(c,'ok');else if(c.log!==0)zLogCall(c,st==='rej'?'rej':'miss')};
 const zSeen=(u,p)=>{const s=p.zpr||{};return s.ls===0||(u.zpr||{}).ls===0?{}:zOnl(p.id)?{on:1}:{ls:p.ls||0}};
 function zJoin(c){const u=c.u,n=Date.now();u.zd||={};(u.fr||[]).forEach(f=>{u.zd[f]=n});castZ(u.fr||[],{t:'zs',p:u.id,d:n});castZ(u.fr||[],{t:'zp',p:u.id,on:1})}
-function zLeft(c){const u=c.u;if(!zOnl(u.id)){u.ls=Date.now();castZ(u.fr||[],{t:'zp',p:u.id,on:0,ls:u.ls})}}
+function zLeft(c){const u=c.u;if(ZC.has(u.id)&&!zOnl(u.id))zCallEnd(u.id,'drop',1);if(!zOnl(u.id)){u.ls=Date.now();castZ(u.fr||[],{t:'zp',p:u.id,on:0,ls:u.ls})}}
 function zStLive(){const n=Date.now();if((db.zs||[]).some(s=>s.exp<=n))db.zs=db.zs.filter(s=>s.exp>n)}
+const zSan=u=>{const z=u.zm||{},o={why:z.why||''};['ban','lim','mute','nc'].forEach(k=>{if(zAct(z[k]))o[k]=z[k]});return o};
 function zkRoute(r,u,m,b,S,P){
- const a=S[2],now=Date.now();u.zd||={};u.zr||={};u.zp||={};u.zst||=[];u.zb||=[];u.zc||={};u.zpr||={};u.fr||=[];
+ const a=S[2],now=Date.now();u.zm||={};if(zAct(u.zm.ban)&&a!=='me')return ER(r,403,'Akun Chat Zik kamu diblokir'+(u.zm.why?': '+u.zm.why:'')+(u.zm.ban>1?' (sampai '+new Date(u.zm.ban).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})+' WIB)':''));u.zd||={};u.zr||={};u.zp||={};u.zst||=[];u.zb||=[];u.zc||={};u.zpr||={};u.fr||=[];
  const isF=id=>u.fr.includes(id)&&db.users[id];
- const vis=(L,o)=>L.filter(x=>x.t>(u.zc[o]||0)&&!(x.hu&&x.hu.includes(u.id)));
+ const vis=(L,o)=>L.filter(x=>x.t>(u.zc[o]||0)&&!(x.hu&&x.hu.includes(u.id))&&!(x.ex&&x.ex<now));
  const peerInfo=p=>({pr:{d:(p.zd||{})[u.id]||0,r:(p.zpr||{}).rr===0?0:(p.zr||{})[u.id]||0},...zSeen(u,p),p:zpb(p),bl:u.zb.includes(p.id)?1:0})
  const findMsg=(L,i)=>L.find(x=>String(x.i)===String(i));
  if(m==='GET'&&a==='chats'){
   const out=[];for(const f of u.fr){const p=db.users[f];if(!p)continue;const L=db.dm[zKey(u.id,f)]||[],V=vis(L,f),last=V[V.length-1],st=u.zp[f]||{};
    out.push({p:zpb(p),last:last?zOut(last,1):null,un:V.filter(x=>x.u===f&&x.t>(u.zr[f]||0)).length,pn:st.p?1:0,mu:st.m?1:0,ar:st.a?1:0,pr:{d:(p.zd||{})[u.id]||0,r:(p.zpr||{}).rr===0?0:(p.zr||{})[u.id]||0},...zSeen(u,p),bl:u.zb.includes(f)?1:0,wp:st.w||undefined})}
-  return J(r,200,{c:out,pf:{rr:u.zpr.rr!==0?1:0,ls:u.zpr.ls!==0?1:0},now,me:zpb(u)})}
+  return J(r,200,{c:out,pf:{rr:u.zpr.rr!==0?1:0,ls:u.zpr.ls!==0?1:0},now,me:zpb(u),adm:isAdm(u)?1:0,zm:zSan(u)})}
+ if(m==='GET'&&a==='me')return J(r,200,{zm:zSan(u),ban:zAct(u.zm.ban)?1:0,why:u.zm.why||''})
  if(m==='GET'&&a==='m'){const o=S[3],p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');const V=vis(db.dm[zKey(u.id,o)]||[],o),since=+P.get('since')||0,before=+P.get('before')||0;let out;
   if(since)out=V.filter(x=>x.t>since);else{const W=before?V.filter(x=>x.t<before):V;out=W.slice(-50);var more=W.length>out.length}
-  return J(r,200,{m:out.map(x=>zOut(x)),more:!!more,...peerInfo(p),stars:u.zst.filter(k=>k.startsWith(o+'|')).map(k=>k.slice(o.length+1)),now})}
+  return J(r,200,{m:out.map(x=>zOut(x)),more:!!more,ttl:((db.zt||{})[zKey(u.id,o)]||0)/1000,...peerInfo(p),stars:u.zst.filter(k=>k.startsWith(o+'|')).map(k=>k.slice(o.length+1)),now})}
  if(m==='GET'&&a==='media'){const o=S[3],p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');const x=findMsg(vis(db.dm[zKey(u.id,o)]||[],o),decodeURIComponent(S[4]||''));if(!x||!x.b)return ER(r,404,'Media sudah tidak tersedia (server pernah restart)');return J(r,200,{b:x.b})}
  if(m==='POST'&&a==='send'){const o=S[3],p=isF(o);if(!p)return ER(r,403,'Tambahkan dulu sebagai teman untuk chat');
   if(!valid(b.k,b.b,b.n))return ER(r,400,why(b.k,b.b,b.n));
+  if(zAct(u.zm.mute))return ER(r,403,'Kamu dibisukan oleh admin'+(u.zm.why?': '+u.zm.why:''));
+  if(zAct(u.zm.lim)){if(b.k!=='text'||String(b.b).length>300)return ER(r,403,'Chat kamu dibatasi: hanya teks maksimal 300 huruf');if(now-(u.zlt||0)<10000)return ER(r,429,'Chat kamu dibatasi: 1 pesan per 10 detik');u.zlt=now}
   if(isAB(u)&&(b.k!=='text'||String(b.b).length>500))return ER(r,400,'Selama di-ban hanya bisa kirim teks (maks 500 huruf)');
   if(b.k==='aud'&&!isAdm(u)&&b.b.length>9e5)return ER(r,413,'Pesan suara terlalu panjang (maks sekitar 90 detik)');
   const q=(zRL.get(u.id)||[]).filter(t=>now-t<10000);if(q.length>=25)return ER(r,429,'Terlalu cepat, tunggu sebentar');q.push(now);zRL.set(u.id,q);
@@ -1098,7 +1105,7 @@ function zkRoute(r,u,m,b,S,P){
   if(b.dur>0&&b.dur<=900)mm.dur=Math.round(b.dur);
   if(b.r&&typeof b.r==='object'){if(b.r.st){mm.r={st:1,u:String(b.r.u||'').slice(0,20),b:String(b.r.b||'').slice(0,100)}}else{const y=findMsg(L,b.r.i);if(y&&!y.dl)mm.r={i:y.i,u:y.u,k:y.k,b:y.k==='text'?String(y.b).slice(0,120):'',n:y.n?String(y.n).slice(0,60):undefined}}}
   if(Array.isArray(b.wv)&&b.wv.length<=64)mm.wv=b.wv.map(v=>Math.max(0,Math.min(31,v|0)));
-  if(b.fw)mm.fw=1;
+  if(b.fw)mm.fw=1;const tt=(db.zt||{})[zKey(u.id,o)];if(tt)mm.ex=now+tt;
   L.push(mm);capMedia(L);if(L.length>400)L.splice(0,L.length-400);
   let dv=0;if(!p.zb||!p.zb.includes(u.id)){const pk=zOut(mm,mm.b&&mm.b.length>2e5);if(zOnl(o)){dv=1;(p.zd||={})[u.id]=now}castZ([o],{t:'zm',m:pk,from:u.id,to:o,u:{[u.id]:zpb(u)}});castZ([u.id],{t:'zm',m:zOut(mm,1),from:u.id,to:o,self:1});if(dv)castZ([u.id],{t:'zs',p:o,d:now})}
   sv();return J(r,200,{ok:1,i:mm.i,t:mm.t,dv})}
@@ -1116,6 +1123,30 @@ function zkRoute(r,u,m,b,S,P){
  if(m==='POST'&&a==='clear'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');u.zc[o]=now;sv();return J(r,200,{ok:1})}
  if(m==='POST'&&a==='block'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const ix=u.zb.indexOf(o);if(ix>=0)u.zb.splice(ix,1);else u.zb.push(o);sv();return J(r,200,{ok:1,bl:ix<0?1:0})}
  if(m==='POST'&&a==='prefs'){if('rr' in b)u.zpr.rr=b.rr?1:0;if('ls' in b)u.zpr.ls=b.ls?1:0;sv();return J(r,200,{ok:1})}
+  if(m==='POST'&&a==='ttl'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const s=+b.s||0;if(![0,86400,604800,7776000].includes(s))return ER(r,400,'Durasi tidak valid');db.zt||={};if(s)db.zt[zKey(u.id,o)]=s*1e3;else delete db.zt[zKey(u.id,o)];castZ([u.id,o],{t:'zttl',a:u.id,b:o,s});sv();return J(r,200,{ok:1})}
+ if(m==='POST'&&a==='report'){const o=S[3],p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');db.zr||=[];const L=(db.dm[zKey(u.id,o)]||[]).filter(x=>x.u===o&&x.k==='text'&&!x.dl).slice(-5).map(x=>({t:x.t,b:String(x.b).slice(0,200)}));db.zr.push({i:'R'+now.toString(36),t:now,by:u.id,on:o,why:String(b.why||'').slice(0,200),ev:L,done:0});if(db.zr.length>300)db.zr.shift();sv();return J(r,200,{ok:1})}
+ if(m==='GET'&&a==='calls'){const out=[];for(const k in db.dm){if(!k.split('-').includes(u.id))continue;for(const x of db.dm[k])if(x.k==='call'&&x.t>(u.zc[x.u===u.id?k.split('-').find(i=>i!==u.id):x.u]||0))out.push({m:x,o:k.split('-').find(i=>i!==u.id)})}out.sort((x,y)=>y.m.t-x.m.t);const us={};const L=out.slice(0,60);L.forEach(x=>{const p=db.users[x.o];if(p)us[x.o]=zpb(p)});return J(r,200,{c:L,us})}
+ if(a==='call'){const o=S[3];const t=b.a;
+  if(t==='invite'){const p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');if(zAct(u.zm.nc)||zAct(u.zm.mute)||zAct(u.zm.lim))return ER(r,403,'Kamu tidak diizinkan menelepon'+(u.zm.why?': '+u.zm.why:''));if(zAct(p.zm&&p.zm.ban)||zAct(p.zm&&p.zm.nc))return J(r,200,{off:1});if((p.zb||[]).includes(u.id)||u.zb.includes(o))return J(r,200,{off:1});if(ZC.has(u.id))return ER(r,409,'Kamu masih dalam panggilan');
+   const c={cid:String(b.cid||now).slice(0,40),caller:u.id,peer:o,vid:b.vid?1:0,st:'ring',t0:now};
+   if(!zOnl(o)){c.st='miss';zLogCall(c,'miss');return J(r,200,{off:1})}
+   if(ZC.has(o)){zLogCall(c,'miss');castZ([o],{t:'zc',a:'missed',from:u.id});return J(r,200,{busy:1})}
+   ZC.set(u.id,c);ZC.set(o,c);c.tm=setTimeout(()=>{const cc=ZC.get(u.id);if(cc===c&&c.st==='ring')zCallEnd(u.id,'miss',1)},45000);castZ([o],{t:'zc',a:'invite',cid:c.cid,vid:c.vid,from:u.id,u:{[u.id]:zpb(u)}});return J(r,200,{ok:1,cid:c.cid})}
+  const c=ZC.get(u.id);if(!c||c.cid!==String(b.cid))return J(r,200,{gone:1});const other=u.id===c.caller?c.peer:c.caller;
+  if(t==='accept'&&u.id===c.peer){c.st='on';c.t1=now;clearTimeout(c.tm);castZ([c.caller],{t:'zc',a:'accept',cid:c.cid});return J(r,200,{ok:1})}
+  if(t==='reject'&&u.id===c.peer){zCallEnd(u.id,'rej',1);return J(r,200,{ok:1})}
+  if(t==='sig'){const d=JSON.stringify(b.d||{});if(d.length>30000)return ER(r,413,'Data terlalu besar');castZ([other],{t:'zc',a:'sig',cid:c.cid,d:b.d});return J(r,200,{ok:1})}
+  if(t==='end'){zCallEnd(u.id,c.st==='on'?'end':(u.id===c.caller?'cancel':'rej'),1);return J(r,200,{ok:1})}
+  if(t==='media'){castZ([other],{t:'zc',a:'media',cid:c.cid,v:b.v?1:0,m:b.m?1:0});return J(r,200,{ok:1})}
+  return ER(r,400,'Aksi tidak valid')}
+ if(a==='admin'){if(!isAdm(u))return ER(r,403,'Khusus owner/admin');
+  if(m==='GET'&&!S[3]){const q=String(P.get('q')||'').toLowerCase();const out=[];for(const id in db.users){const t=db.users[id];if(isRoot(t)&&!isRoot(u))continue;const nm=String(t.name||'').toLowerCase();if(q&&!(nm.includes(q)||id.includes(q)))continue;out.push({p:zpb(t),on:zOnl(id)?1:0,zm:zSan(t),fr:(t.fr||[]).length,root:isRoot(t)?1:0});if(out.length>=40)break}return J(r,200,{u:out})}
+  if(m==='GET'&&S[3]==='reports')return J(r,200,{r:(db.zr||[]).slice().reverse().slice(0,80).map(x=>({...x,byp:db.users[x.by]?zpb(db.users[x.by]):{id:x.by,name:'?'},onp:db.users[x.on]?zpb(db.users[x.on]):{id:x.on,name:'?'}}))});
+  if(m==='POST'&&S[3]==='report'){const x=(db.zr||[]).find(z=>z.i===b.i);if(x){x.done=1;sv()}return J(r,200,{ok:1})}
+  if(m==='POST'&&!S[3]){const t=db.users[b.id];if(!t)return ER(r,404,'Pengguna tidak ditemukan');if(isRoot(t))return ER(r,403,'Owner tidak bisa dikenai sanksi');if(isAdm(t)&&!isRoot(u))return ER(r,403,'Hanya owner yang bisa menindak admin');if(t.id===u.id)return ER(r,400,'Tidak bisa ke diri sendiri');
+   t.zm||={};const k=b.act;if(k==='clear'){t.zm={}}else if(['ban','lim','mute','nc'].includes(k)){const mins=+b.mins||0;t.zm[k]=mins>0?now+Math.min(mins,525600)*6e4:1;if(b.why)t.zm.why=String(b.why).slice(0,120)}else return ER(r,400,'Aksi tidak valid');
+   if(k==='ban'||k==='nc'||k==='mute'){if(ZC.has(t.id))zCallEnd(t.id,'end',1)}
+   castZ([t.id],{t:'zsan',zm:zSan(t)});sv();return J(r,200,{ok:1,zm:zSan(t)})}}
  if(a==='st'){zStLive();const s2=S[3];
   if(m==='GET'&&!s2){const out=[],us={[u.id]:zpb(u)};for(const s of db.zs||[]){if(s.u!==u.id){const o=db.users[s.u];if(!o||!u.fr.includes(s.u)||(o.zb||[]).includes(u.id)||u.zb.includes(s.u))continue;us[s.u]=zpb(o)}out.push({i:s.i,u:s.u,t:s.t,exp:s.exp,k:s.k,cap:s.cap,bg:s.bg,fc:s.fc,txt:s.k==='text'?s.b:undefined,seen:s.u===u.id||s.v[u.id]?1:0,vc:s.u===u.id?Object.keys(s.v).length:undefined})}return J(r,200,{s:out,us,now})}
   if(m==='POST'&&s2==='new'){const k=b.k;if(!['text','img','vid'].includes(k))return ER(r,400,'Jenis status tidak valid');if(k==='text'){if(!String(b.b||'').trim()||String(b.b).length>700)return ER(r,400,'Teks status 1-700 huruf')}else{if(!valid(k,b.b,b.n))return ER(r,400,why(k,b.b,b.n));if(k==='img'&&b.b.length>7e5)return ER(r,413,'Foto status terlalu besar')}

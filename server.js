@@ -6,7 +6,7 @@ const OWN=(process.env.OWNERS||'').toLowerCase().split(',').filter(Boolean);
 const MK=['img','vid','file','aud'];
 let db={users:{},mail:{},tok:{},com:[],dm:{},next:100001};try{db=JSON.parse(fs.readFileSync(FILE))}catch(e){if(fs.existsSync(FILE))console.error('PERINGATAN: berkas data rusak ('+e.message+'), mencoba cadangan');try{db=JSON.parse(fs.readFileSync(FILE+'.tmp'))}catch{}}
 const MX=()=>{for(const id in db.users){const u=db.users[id],d=u.data||{};if(!u.pl&&d.plan&&d.plan!=='free')u.pl={id:d.plan,exp:+d.planExp||0}}db.vip=db.vip||{};db.used=db.used||{};db.codes=db.codes||{};const n=Date.now();for(const t in db.tok)if(!db.tok[t].c)db.tok[t].c=n};MX();
-const clean=()=>{db.zs=(db.zs||[]).filter(s=>s.exp>Date.now()&&(s.k==='text'||s.b));const f=a=>(a||[]).filter(m=>!MK.includes(m.k)||m.b);db.com=f(db.com);for(const k in db.dm)db.dm[k]=f(db.dm[k])};clean();
+const clean=()=>{db.zs=(db.zs||[]).filter(s=>s.exp>Date.now()&&(s.k==='text'||s.k==='link'||s.b));const f=a=>(a||[]).filter(m=>!MK.includes(m.k)||m.b);db.com=f(db.com);for(const k in db.dm)db.dm[k]=f(db.dm[k])};clean();
 let dirty=0,lastUp=0,loaded=!process.env.UPSTASH_REDIS_REST_URL;const sv=()=>dirty=1,fast=()=>{dirty=1;lastUp=0};
 // Penyimpanan permanen (opsional, gratis): isi env UPSTASH_REDIS_REST_URL dan UPSTASH_REDIS_REST_TOKEN
 const RU=process.env.UPSTASH_REDIS_REST_URL,RT=process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -1095,7 +1095,8 @@ function zkRoute(r,u,m,b,S,P){
   return J(r,200,{m:out.map(x=>zOut(x)),more:!!more,ttl:((db.zt||{})[zKey(u.id,o)]||0)/1000,...peerInfo(p),stars:u.zst.filter(k=>k.startsWith(o+'|')).map(k=>k.slice(o.length+1)),now})}
  if(m==='GET'&&a==='media'){const o=S[3],p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');const x=findMsg(vis(db.dm[zKey(u.id,o)]||[],o),decodeURIComponent(S[4]||''));if(!x||!x.b)return ER(r,404,'Media sudah tidak tersedia (server pernah restart)');return J(r,200,{b:x.b})}
  if(m==='POST'&&a==='send'){const o=S[3],p=isF(o);if(!p)return ER(r,403,'Tambahkan dulu sebagai teman untuk chat');
-  if(!valid(b.k,b.b,b.n))return ER(r,400,why(b.k,b.b,b.n));
+  if(b.k==='mrs'){if(typeof b.b!=='string'||!/^[.\-\/ ]{1,500}$/.test(b.b)||!/[.\-]/.test(b.b))return ER(r,400,'Kode Morse tidak valid (hanya titik, garis, spasi, garis miring, maks 500 simbol)')}
+  else if(!valid(b.k,b.b,b.n))return ER(r,400,why(b.k,b.b,b.n));
   if(zAct(u.zm.mute))return ER(r,403,'Kamu dibisukan oleh admin'+(u.zm.why?': '+u.zm.why:''));
   if(zAct(u.zm.lim)){if(b.k!=='text'||String(b.b).length>300)return ER(r,403,'Chat kamu dibatasi: hanya teks maksimal 300 huruf');if(now-(u.zlt||0)<10000)return ER(r,429,'Chat kamu dibatasi: 1 pesan per 10 detik');u.zlt=now}
   if(isAB(u)&&(b.k!=='text'||String(b.b).length>500))return ER(r,400,'Selama di-ban hanya bisa kirim teks (maks 500 huruf)');
@@ -1103,6 +1104,7 @@ function zkRoute(r,u,m,b,S,P){
   const q=(zRL.get(u.id)||[]).filter(t=>now-t<10000);if(q.length>=25)return ER(r,429,'Terlalu cepat, tunggu sebentar');q.push(now);zRL.set(u.id,q);
   const L=db.dm[zKey(u.id,o)]||=[];const mm={i:now+Math.random(),t:now,u:u.id,k:b.k,b:b.b,n:b.n};
   if(b.dur>0&&b.dur<=900)mm.dur=Math.round(b.dur);
+  if(b.k==='mrs'){mm.wp=Math.max(5,Math.min(40,+b.wp||15));mm.hz=Math.max(300,Math.min(1200,+b.hz||650))}
   if(b.r&&typeof b.r==='object'){if(b.r.st){mm.r={st:1,u:String(b.r.u||'').slice(0,20),b:String(b.r.b||'').slice(0,100)}}else{const y=findMsg(L,b.r.i);if(y&&!y.dl)mm.r={i:y.i,u:y.u,k:y.k,b:y.k==='text'?String(y.b).slice(0,120):'',n:y.n?String(y.n).slice(0,60):undefined}}}
   if(Array.isArray(b.wv)&&b.wv.length<=64)mm.wv=b.wv.map(v=>Math.max(0,Math.min(31,v|0)));
   if(b.fw)mm.fw=1;const tt=(db.zt||{})[zKey(u.id,o)];if(tt)mm.ex=now+tt;
@@ -1123,7 +1125,12 @@ function zkRoute(r,u,m,b,S,P){
  if(m==='POST'&&a==='clear'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');u.zc[o]=now;sv();return J(r,200,{ok:1})}
  if(m==='POST'&&a==='block'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const ix=u.zb.indexOf(o);if(ix>=0)u.zb.splice(ix,1);else u.zb.push(o);sv();return J(r,200,{ok:1,bl:ix<0?1:0})}
  if(m==='POST'&&a==='prefs'){if('rr' in b)u.zpr.rr=b.rr?1:0;if('ls' in b)u.zpr.ls=b.ls?1:0;sv();return J(r,200,{ok:1})}
-  if(m==='POST'&&a==='ttl'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const s=+b.s||0;if(![0,86400,604800,7776000].includes(s))return ER(r,400,'Durasi tidak valid');db.zt||={};if(s)db.zt[zKey(u.id,o)]=s*1e3;else delete db.zt[zKey(u.id,o)];castZ([u.id,o],{t:'zttl',a:u.id,b:o,s});sv();return J(r,200,{ok:1})}
+   if(m==='POST'&&a==='wt'){const o=S[3],p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');if(zAct(u.zm.mute)||zAct(u.zm.nc)||zAct(u.zm.lim))return ER(r,403,'Walkie talkie dinonaktifkan oleh admin'+(u.zm.why?': '+u.zm.why:''));if((p.zb||[]).includes(u.id)||u.zb.includes(o))return J(r,200,{off:1});
+  if(b.a==='ptt'){if(zOnl(o))castZ([o],{t:'zwp',from:u.id,s:b.s?1:0});return J(r,200,{ok:1})}
+  const bb=typeof b.b==='string'?b.b:'';if(!bb.startsWith('data:audio/')||bb.length>6e5||!DURL.test(bb))return ER(r,400,'Rekaman tidak valid atau terlalu panjang (maks sekitar 40 detik)');
+  const q=(zRL.get('w'+u.id)||[]).filter(t=>now-t<30000);if(q.length>=14)return ER(r,429,'Terlalu cepat, tunggu sebentar');q.push(now);zRL.set('w'+u.id,q);
+  if(!zOnl(o))return J(r,200,{off:1});castZ([o],{t:'zw',from:u.id,b:bb,dur:Math.max(0,Math.min(60,+b.dur||0)),i:now,u:{[u.id]:zpb(u)}});return J(r,200,{ok:1,dv:1})}
+ if(m==='POST'&&a==='ttl'){const o=S[3];if(!isF(o))return ER(r,404,'Kontak tidak ditemukan');const s=+b.s||0;if(![0,86400,604800,7776000].includes(s))return ER(r,400,'Durasi tidak valid');db.zt||={};if(s)db.zt[zKey(u.id,o)]=s*1e3;else delete db.zt[zKey(u.id,o)];castZ([u.id,o],{t:'zttl',a:u.id,b:o,s});sv();return J(r,200,{ok:1})}
  if(m==='POST'&&a==='report'){const o=S[3],p=isF(o);if(!p)return ER(r,404,'Kontak tidak ditemukan');db.zr||=[];const L=(db.dm[zKey(u.id,o)]||[]).filter(x=>x.u===o&&x.k==='text'&&!x.dl).slice(-5).map(x=>({t:x.t,b:String(x.b).slice(0,200)}));db.zr.push({i:'R'+now.toString(36),t:now,by:u.id,on:o,why:String(b.why||'').slice(0,200),ev:L,done:0});if(db.zr.length>300)db.zr.shift();sv();return J(r,200,{ok:1})}
  if(m==='GET'&&a==='calls'){const out=[];for(const k in db.dm){if(!k.split('-').includes(u.id))continue;for(const x of db.dm[k])if(x.k==='call'&&x.t>(u.zc[x.u===u.id?k.split('-').find(i=>i!==u.id):x.u]||0))out.push({m:x,o:k.split('-').find(i=>i!==u.id)})}out.sort((x,y)=>y.m.t-x.m.t);const us={};const L=out.slice(0,60);L.forEach(x=>{const p=db.users[x.o];if(p)us[x.o]=zpb(p)});return J(r,200,{c:L,us})}
  if(a==='call'){const o=S[3];const t=b.a;
@@ -1148,12 +1155,22 @@ function zkRoute(r,u,m,b,S,P){
    if(k==='ban'||k==='nc'||k==='mute'){if(ZC.has(t.id))zCallEnd(t.id,'end',1)}
    castZ([t.id],{t:'zsan',zm:zSan(t)});sv();return J(r,200,{ok:1,zm:zSan(t)})}}
  if(a==='st'){zStLive();const s2=S[3];
-  if(m==='GET'&&!s2){const out=[],us={[u.id]:zpb(u)};for(const s of db.zs||[]){if(s.u!==u.id){const o=db.users[s.u];if(!o||!u.fr.includes(s.u)||(o.zb||[]).includes(u.id)||u.zb.includes(s.u))continue;us[s.u]=zpb(o)}out.push({i:s.i,u:s.u,t:s.t,exp:s.exp,k:s.k,cap:s.cap,bg:s.bg,fc:s.fc,txt:s.k==='text'?s.b:undefined,seen:s.u===u.id||s.v[u.id]?1:0,vc:s.u===u.id?Object.keys(s.v).length:undefined})}return J(r,200,{s:out,us,now})}
-  if(m==='POST'&&s2==='new'){const k=b.k;if(!['text','img','vid'].includes(k))return ER(r,400,'Jenis status tidak valid');if(k==='text'){if(!String(b.b||'').trim()||String(b.b).length>700)return ER(r,400,'Teks status 1-700 huruf')}else{if(!valid(k,b.b,b.n))return ER(r,400,why(k,b.b,b.n));if(k==='img'&&b.b.length>7e5)return ER(r,413,'Foto status terlalu besar')}
-   if((db.zs||[]).filter(s=>s.u===u.id).length>=25)return ER(r,429,'Maksimal 25 status aktif');db.zs||=[];const s={i:'S'+now.toString(36)+Math.random().toString(36).slice(2,6),u:u.id,t:now,exp:now+864e5,k,b:String(b.b),cap:String(b.cap||'').slice(0,200),bg:/^[#\w(),. %-]{1,80}$/.test(b.bg||'')?b.bg:undefined,fc:/^#[0-9a-f]{3,8}$/i.test(b.fc||'')?b.fc:undefined,v:{}};db.zs.push(s);if(db.zs.length>400)db.zs.splice(0,db.zs.length-400);
+  if(m==='GET'&&!s2){const out=[],us={[u.id]:zpb(u)};for(const s of db.zs||[]){if(s.u!==u.id){const o=db.users[s.u];if(!o||!u.fr.includes(s.u)||(o.zb||[]).includes(u.id)||u.zb.includes(s.u))continue;us[s.u]=zpb(o)}if(s.u!==u.id&&s.vis){const ids=s.vis.ids||[];if(s.vis.m==='except'&&ids.includes(u.id))continue;if(s.vis.m==='only'&&!ids.includes(u.id))continue}out.push({i:s.i,u:s.u,t:s.t,exp:s.exp,k:s.k,cap:s.cap,bg:s.bg,fc:s.fc,n:s.n,dur:s.dur,sz:s.b&&s.k!=='text'&&s.k!=='link'?s.b.length:undefined,txt:s.k==='text'?s.b:undefined,url:s.k==='link'?s.b:undefined,seen:s.u===u.id||s.v[u.id]?1:0,vc:s.u===u.id?Object.keys(s.v).length:undefined,vis:s.u===u.id&&s.vis?s.vis.m:undefined})}return J(r,200,{s:out,us,now})}
+  if(m==='POST'&&s2==='new'){const k=b.k,SK={img:7e5,vid:5e6,aud:4e6,file:2.05e6};if(!['text','img','vid','aud','file','link'].includes(k))return ER(r,400,'Jenis status tidak valid');
+   const bb=typeof b.b==='string'?b.b:'';
+   if(k==='text'){if(!bb.trim()||bb.length>700)return ER(r,400,'Teks status 1-700 huruf')}
+   else if(k==='link'){if(!/^https?:\/\/[^\s<>"']{4,480}$/i.test(bb))return ER(r,400,'Tautan harus diawali http:// atau https://')}
+   else{if(!bb||bb.length>SK[k])return ER(r,413,k==='vid'?'Video status terlalu besar (maks sekitar 3,5 MB)':k==='aud'?'Lagu terlalu besar (maks sekitar 3 MB)':'File status terlalu besar');if(!DURL.test(bb))return ER(r,400,'Format file tidak valid');if((k==='img'&&!bb.startsWith('data:image/'))||(k==='vid'&&!bb.startsWith('data:video/'))||(k==='aud'&&!bb.startsWith('data:audio/')))return ER(r,400,'Jenis file tidak cocok');if(/\.(exe|apk|bat|cmd|js|vbs|scr|msi|jar|sh)$/i.test(b.n||''))return ER(r,400,'Jenis file ini diblokir')}
+   if((db.zs||[]).filter(x=>x.u===u.id).length>=30)return ER(r,429,'Maksimal 30 status aktif. Hapus yang lama dulu.');
+   if((db.zs||[]).filter(x=>x.u===u.id&&x.b&&x.k!=='text'&&x.k!=='link').reduce((a,x)=>a+x.b.length,0)+(bb.length||0)>2.4e7)return ER(r,413,'Kuota media statusmu penuh. Hapus status lama.');
+   db.zs||=[];let tot=db.zs.reduce((a,x)=>a+(x.k==='text'||x.k==='link'?0:(x.b||'').length),0);while(tot>8e7){const o=db.zs.find(x=>x.k!=='text'&&x.k!=='link'&&x.b);if(!o)break;tot-=o.b.length;db.zs.splice(db.zs.indexOf(o),1)}
+   const vis=b.vis&&['except','only'].includes(b.vis.m)?{m:b.vis.m,ids:(Array.isArray(b.vis.ids)?b.vis.ids:[]).filter(x=>u.fr.includes(x)).slice(0,300)}:undefined;
+   const dur=Math.max(3,Math.min(30,+b.dur||0))||undefined;
+   const s={i:'S'+now.toString(36)+Math.random().toString(36).slice(2,6),u:u.id,t:now,exp:now+864e5,k,b:bb,n:b.n?String(b.n).slice(0,120):undefined,dur,vis,cap:String(b.cap||'').slice(0,200),bg:/^[#\w(),. %-]{1,80}$/.test(b.bg||'')?b.bg:undefined,fc:/^#[0-9a-f]{3,8}$/i.test(b.fc||'')?b.fc:undefined,v:{}};db.zs.push(s);if(db.zs.length>600)db.zs.splice(0,db.zs.length-600);
    castZ(u.fr.concat(u.id),{t:'zst',u:u.id});sv();return J(r,200,{ok:1,i:s.i})}
   const s=(db.zs||[]).find(x=>x.i===s2);if(!s)return ER(r,404,'Status sudah berakhir');const own=s.u===u.id;if(!own&&!u.fr.includes(s.u))return ER(r,403,'Bukan temanmu');
-  if(m==='GET'&&S[4]==='m')return J(r,200,{b:s.b||''});
+  if(m==='GET'&&S[4]==='m')return J(r,200,{b:s.b||'',n:s.n});
+  if(m==='POST'&&S[4]==='edit'){if(!own)return ER(r,403,'Hanya pemilik');if(s.k==='text'){const t=String(b.cap||'').trim();if(!t||t.length>700)return ER(r,400,'Teks 1-700 huruf');s.b=t}else s.cap=String(b.cap||'').slice(0,200);if(b.dur)s.dur=Math.max(3,Math.min(30,+b.dur));castZ(u.fr.concat(u.id),{t:'zst',u:u.id});sv();return J(r,200,{ok:1})}
   if(m==='POST'&&S[4]==='view'){if(!own&&!s.v[u.id]){s.v[u.id]=now;castZ([s.u],{t:'zsv',i:s.i,u:u.id});sv()}return J(r,200,{ok:1})}
   if(m==='GET'&&S[4]==='views'){if(!own)return ER(r,403,'Hanya pemilik');return J(r,200,{v:Object.entries(s.v).map(([id,t])=>({p:db.users[id]?zpb(db.users[id]):{id,name:'?'},t})).sort((x,y)=>y.t-x.t)})}
   if(m==='POST'&&S[4]==='del'){if(!own)return ER(r,403,'Hanya pemilik');db.zs=db.zs.filter(x=>x!==s);castZ(u.fr.concat(u.id),{t:'zst',u:u.id});sv();return J(r,200,{ok:1})}}

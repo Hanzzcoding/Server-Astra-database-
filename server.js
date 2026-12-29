@@ -1011,12 +1011,12 @@ function btMix(b){const p=btProf(b),h=Math.floor(+b.h);const hr=h>=0&&h<24?h:12;
 /* ===== OTAK ASTRA: jalur AI lewat server (Gemini/Groq/OpenRouter) + memori jangka panjang ===== */
 const AIC=()=>{const c=db.aic||(db.aic={});if(c.on===undefined){c.on=1;c.cap=500}c.pv=Array.isArray(c.pv)?c.pv:[];c.st=c.st||{};return c};
 const aiProv=()=>{const o=[];for(const p of AIC().pv)if(p&&p.on!==0&&p.key&&p.url)o.push(p);
- if(process.env.GEMINI_API_KEY)o.push({n:'Gemini (env)',url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL||'gemini-2.5-flash'});
  if(process.env.GROQ_API_KEY)o.push({n:'Groq (env)',url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY,model:process.env.GROQ_MODEL||'llama-3.3-70b-versatile'});
+ if(process.env.GEMINI_API_KEY)o.push({n:'Gemini (env)',url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL||'gemini-2.5-flash'});
  if(process.env.OPENROUTER_API_KEY)o.push({n:'OpenRouter (env)',url:'https://openrouter.ai/api/v1/chat/completions',key:process.env.OPENROUTER_API_KEY,model:process.env.OPENROUTER_MODEL||'meta-llama/llama-3.3-70b-instruct:free'});
  return o};
 const aiMsgs=a=>{if(!Array.isArray(a)||!a.length||a.length>80)return null;let n=0;const o=[];for(const m of a){if(!m||!['system','user','assistant'].includes(m.role))return null;let c=m.content;if(Array.isArray(c))c=c.map(x=>x&&x.type==='text'?x.text:'').join('\n');if(typeof c!=='string')return null;n+=c.length;o.push({role:m.role,content:c})}return n>6e5?null:o};
-async function aiTry(p,msgs,fast,temp,stream){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),stream?25000:30000);
+async function aiTry(p,msgs,fast,temp,stream){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),stream?9000:30000);
  try{const res=await fetch(p.url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+p.key},body:JSON.stringify({model:p.model||'gpt-4o-mini',stream:!!stream,temperature:temp,max_tokens:fast?1500:4096,messages:msgs}),signal:ctl.signal});
   if(!res.ok){let t='';try{t=(await res.text()).slice(0,160)}catch{}throw new Error('HTTP '+res.status+' '+t)}
   return{res,ctl,tm}}catch(e){clearTimeout(tm);throw e}}
@@ -1032,7 +1032,7 @@ async function aiChat(r,u,b){const c=AIC();if(!c.on&&!isRoot(u))return ER(r,503,
    r.on('close',()=>{try{ctl.abort()}catch{}});
    try{for await(const ch of res.body)if(!r.write(ch))await new Promise(rs=>r.once('drain',rs))}catch{}
    return r.end()}
-  catch(e){last=String(e.message||e);const s=st[k]||(st[k]={ok:0,err:0,until:0});s.err++;s.le=last.slice(0,120);if(/HTTP (429|401|403|404)/.test(last))s.until=Date.now()+(/429/.test(last)?90e3:10*60e3)}}
+  catch(e){last=String(e.message||e);const s=st[k]||(st[k]={ok:0,err:0,until:0});s.err++;s.le=last.slice(0,120);if(/HTTP (429|401|403|404)/.test(last))s.until=Date.now()+(/429/.test(last)?60e3:10*60e3);else if(/HTTP 5|abort|fetch failed/i.test(last))s.until=Date.now()+20e3}}
  return ER(r,502,'Semua jalur AI server gagal: '+last.slice(0,100))}
 const brnLoad=u=>{try{return u.brn?JSON.parse(u.brn):{}}catch{return{}}};
 const brnCl=(a,n)=>{const o=[],seen=new Set();for(const x of Array.isArray(a)?a:[]){const s=String(x==null?'':x).trim().slice(0,300);if(!s)continue;const k=s.toLowerCase();if(seen.has(k))continue;seen.add(k);o.push(s)}return o.slice(-n)};

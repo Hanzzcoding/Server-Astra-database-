@@ -1,4 +1,4 @@
-// ASTRA server: node server.js (Node 18+, tanpa dependency)
+// ZENIXORA server: node server.js (Node 18+, tanpa dependency)
 // Env: PORT, OWNERS=emailowner1,emailowner2, MAX_USERS, DB
 const http=require('http'),fs=require('fs'),cr=require('crypto');
 const PORT=process.env.PORT||3000,FILE=process.env.DB||'./astra-db.json',MAXU=+process.env.MAX_USERS||50000;
@@ -226,7 +226,7 @@ const QBANK=[['Ibu kota Indonesia saat ini adalah...',['Jakarta','Bandung','Sura
 const qList=()=>QBANK.concat(X14().q.bank.map(x=>[x.q,x.o,x.a]));
 const fxPts=(u,n)=>{const w=fxWk(),t=wibDay();let p=u.pt;if(!p||p.w!==w)p=u.pt={w,v:0,dd:'',dn:0};if(p.dd!==t){p.dd=t;p.dn=0}n=Math.max(0,Math.floor(n));const ok=Math.min(n,Math.max(0,600-p.dn));p.dn+=ok;p.v+=ok};
 const tourTop=w=>Object.values(db.users).filter(x=>x.pt&&x.pt.w===w&&x.pt.v>0).sort((a,b)=>b.pt.v-a.pt.v);
-const tourSettle=()=>{const cf=X14().t;if(!cf.on)return;const pw=dyAdd(fxWk(),-7);if(cf.paid===pw)return;cf.paid=pw;const top=tourTop(pw).slice(0,3),win=[];top.forEach((x,i)=>{const pz=cf.p[i]||0;if(pz>0){credit(x,pz,'Hadiah Turnamen Mingguan juara '+(i+1));(x.inb=x.inb||[]).push({t:Date.now(),x:'🏆 Selamat! Kamu juara '+(i+1)+' Turnamen Mingguan Astra. Hadiah Rp'+pz.toLocaleString('id-ID')+' sudah masuk saldo.'})}win.push({n:x.name,v:x.pt.v,p:pz})});cf.last={w:pw,win};sv()};
+const tourSettle=()=>{const cf=X14().t;if(!cf.on)return;const pw=dyAdd(fxWk(),-7);if(cf.paid===pw)return;cf.paid=pw;const top=tourTop(pw).slice(0,3),win=[];top.forEach((x,i)=>{const pz=cf.p[i]||0;if(pz>0){credit(x,pz,'Hadiah Turnamen Mingguan juara '+(i+1));(x.inb=x.inb||[]).push({t:Date.now(),x:'🏆 Selamat! Kamu juara '+(i+1)+' Turnamen Mingguan Zenixora. Hadiah Rp'+pz.toLocaleString('id-ID')+' sudah masuk saldo.'})}win.push({n:x.name,v:x.pt.v,p:pz})});cf.last={w:pw,win};sv()};
 const vtList=u=>u.vt||(u.vt=[]);
 const vtLocked=u=>vtList(u).reduce((a,x)=>a+x.a,0);
 /* ===== v15: Toko kosmetik + Kotak Misteri ===== */
@@ -373,11 +373,11 @@ const srv=http.createServer((q,r)=>{
  await autoRecover();snapLocal('lite','boot');
  try{for(const f of fs.readdirSync(WPDIR))if(f.startsWith('t-')||!(db.wpf&&db.wpf[f]))wpUnl(path.join(WPDIR,f))}catch{}
  srv.requestTimeout=10*60e3;srv.headersTimeout=65e3;
- srv.listen(PORT,()=>console.log('ASTRA server di port '+PORT))})();
+ srv.listen(PORT,()=>console.log('ZENIXORA server di port '+PORT))})();
 
 /* ===== Bot keamanan + WebSocket ===== */
-const BOT={id:'bot',name:'Bot Keamanan ASTRA',avatar:'',status:'Pemantau 24 jam',role:'owner'};
-const TOS='📜 Ketentuan Layanan Komunitas ASTRA Live Chat\n1. Dilarang membagikan kode program.\n2. Dilarang mengirim link tidak jelas atau penipuan. Hanya link tepercaya (TikTok, Google, YouTube, dll).\n3. Situs judi, ilegal, atau haram = langsung di-BAN.\n4. Dilarang spam.\n5. Semua chat komunitas (pesan, foto, dan stiker) direset otomatis setiap 2 jam sekali (00.00, 02.00, 04.00, dst WIB). Chat pribadi dan akunmu tidak ikut direset.\n6. Kamu bisa menghapus pesanmu sendiri dengan menekan pesan lalu pilih Hapus.\nBot keamanan memantau semua obrolan 24 jam secara real-time.';
+const BOT={id:'bot',name:'Bot Keamanan ZENIXORA',avatar:'',status:'Pemantau 24 jam',role:'owner'};
+const TOS='📜 Ketentuan Layanan Komunitas ZENIXORA Live Chat\n1. Dilarang membagikan kode program.\n2. Dilarang mengirim link tidak jelas atau penipuan. Hanya link tepercaya (TikTok, Google, YouTube, dll).\n3. Situs judi, ilegal, atau haram = langsung di-BAN.\n4. Dilarang spam.\n5. Semua chat komunitas (pesan, foto, dan stiker) direset otomatis setiap 2 jam sekali (00.00, 02.00, 04.00, dst WIB). Chat pribadi dan akunmu tidak ikut direset.\n6. Kamu bisa menghapus pesanmu sendiri dengan menekan pesan lalu pilih Hapus.\nBot keamanan memantau semua obrolan 24 jam secara real-time.';
 const OKD=['tiktok.com','google.com','youtube.com','youtu.be','instagram.com','facebook.com','wa.me','whatsapp.com','github.com','wikipedia.org','x.com','twitter.com','spotify.com','telegram.org','t.me'];
 const BAD=/\b(slot\s?(gacor|online|maxwin|dana)|rtp\s?slot|togel|judi\s?(online|bola|slot)|sbobet|casino|maxwin|bandar\s?(togel|judi|bola)|pinjol|taruhan|bet\s?88|situs\s?(judi|slot)|bokep)\b/i;
 const CODE=/```|<\/?(script|html|div|body)\b|function\s*\w*\s*\(|\b(const|let|var)\s+\w+\s*=|import\s+.+\s+from|#include|console\.log|document\.\w|def\s+\w+\(|public\s+static|SELECT\s.+\sFROM|=>\s*\{/i;
@@ -405,7 +405,7 @@ Raja Astra|🤴|750000;Ratu Astra|👸|750000;Dewa Petir|🌩️|1000000;Naga Em
 const tierOf=p=>p<2500?1:p<15000?2:p<100000?3:p<750000?4:5;
 const GIFTS=GRAW.replace(/\n/g,'').split(';').map((x,i)=>{const [n,e,p]=x.split('|');return{id:'g'+(i+1),n,e,p:+p,tier:tierOf(+p)}});
 const GMAP=Object.fromEntries(GIFTS.map(g=>[g.id,g]));
-const PTAB={go25:{p:25000,d:30,n:'GO ASTRA Mini'},go50:{p:50000,d:30,n:'GO ASTRA Lite'},go75:{p:75000,d:30,n:'GO ASTRA Plus'},go150:{p:150000,d:30,n:'GO ASTRA Elite'},go250:{p:250000,d:30,n:'GO ASTRA Pro'},q3:{p:180000,d:90,n:'GO ASTRA Kuartal'},y1:{p:1000000,d:365,n:'GO ASTRA Tahunan'},y2:{p:2000000,d:730,n:'GO ASTRA 2 Tahun'},y5:{p:5000000,d:1825,n:'GO ASTRA Sultan'}};
+const PTAB={go25:{p:25000,d:30,n:'GO ZENIXORA Mini'},go50:{p:50000,d:30,n:'GO ZENIXORA Lite'},go75:{p:75000,d:30,n:'GO ZENIXORA Plus'},go150:{p:150000,d:30,n:'GO ZENIXORA Elite'},go250:{p:250000,d:30,n:'GO ZENIXORA Pro'},q3:{p:180000,d:90,n:'GO ZENIXORA Kuartal'},y1:{p:1000000,d:365,n:'GO ZENIXORA Tahunan'},y2:{p:2000000,d:730,n:'GO ZENIXORA 2 Tahun'},y5:{p:5000000,d:1825,n:'GO ZENIXORA Sultan'}};
 const peff=id=>{const o=(db.prices||{})[id],b=PTAB[id],r=o&&o.p>=0&&(!o.until||o.until>Date.now())?o.p:b.p,s=saleOn();return s?Math.min(r,Math.floor(b.p*(1-s.pct/100))):r};
 const ptab=()=>{const r={},s=saleOn();for(const id in PTAB){const o=(db.prices||{})[id];if(o&&o.p>=0&&(!o.until||o.until>Date.now()))r[id]={p:o.p,was:PTAB[id].p,note:o.note||'',until:o.until||0};if(s){const sp=Math.floor(PTAB[id].p*(1-s.pct/100));if(!r[id]||sp<r[id].p)r[id]={p:sp,was:PTAB[id].p,note:s.label+' -'+s.pct+'%',until:s.end}}}return r};
 /* ===== EVENT SPIN: 1x/hari, undian di server, diatur Owner utama ===== */
@@ -423,7 +423,7 @@ const dyCyc=u=>{const t=wibDay(),c=u.dyc;if(c&&c.s){const k=dyDiff(c.s,t);if(k>=
 const dyMs=p=>({menit:6e4,jam:36e5,hari:864e5}[p.unit]||864e5)*p.val;
 /* ===== FX: misi, event, voucher, referral, flash sale, lencana, peringkat ===== */
 const FXMIS=[
- {id:'chat',n:'Ngobrol dengan ASTRA',d:'Kirim 20 pesan ke ASTRA AI',per:'w',k:'chat',g:20,r:'sal',a:1000},
+ {id:'chat',n:'Ngobrol dengan ZENIXORA',d:'Kirim 20 pesan ke ZENIXORA',per:'w',k:'chat',g:20,r:'sal',a:1000},
  {id:'login',n:'Rajin Login',d:'Klaim bonus harian 5 kali minggu ini',per:'w',k:'login',g:5,r:'sal',a:1500},
  {id:'bh3',n:'Warga Brohaven',d:'Masuk Brohaven 3 kali',per:'w',k:'bh',g:3,r:'coin',a:300},
  {id:'jobw',n:'Pekerja Keras',d:'Selesaikan 10 pekerjaan di Brohaven',per:'w',k:'job',g:10,r:'coin',a:800},
@@ -459,8 +459,8 @@ const dyBest=u=>Math.max(u.dyb||0,dyStreak(u));
 const fxDy=(u,d,login)=>{const h=u.dyh||(u.dyh=[]);if(!h.includes(d))h.push(d);if(h.length>400)h.splice(0,h.length-400);u.dyb=Math.max(u.dyb||0,dyStreak(u));if(login)fxEv(u,'login',1)};
 const BADGES=[
  ['l7','Setia 7 Hari','Streak login 7 hari',u=>dyBest(u)>=7],['l30','Legenda Login','Streak login 30 hari',u=>dyBest(u)>=30],
- ['ch','Sahabat ASTRA','Kirim 200 pesan ke ASTRA',u=>((u.fxs||{}).chat||0)>=200],['mm','Misi Master','Klaim 10 misi',u=>(u.fxm||0)>=10],
- ['dt','Duta ASTRA','Ajak 3 teman bergabung',u=>(u.rn||0)>=3],['kr','Kurir Cepat','Antar 25 paket di Brohaven',u=>((u.fxs||{}).deliv||0)>=25],
+ ['ch','Sahabat ZENIXORA','Kirim 200 pesan ke ZENIXORA',u=>((u.fxs||{}).chat||0)>=200],['mm','Misi Master','Klaim 10 misi',u=>(u.fxm||0)>=10],
+ ['dt','Duta ZENIXORA','Ajak 3 teman bergabung',u=>(u.rn||0)>=3],['kr','Kurir Cepat','Antar 25 paket di Brohaven',u=>((u.fxs||{}).deliv||0)>=25],
  ['pm','Pemadam Handal','Padamkan 10 kebakaran',u=>((u.fxs||{}).fire||0)>=10],['pj','Penjelajah','Tempuh 10 km di Brohaven',u=>((u.fxs||{}).dist||0)>=1e4],
  ['rc','Pebalap','Selesaikan 1 balapan',u=>((u.fxs||{}).race||0)>=1],['rj','Raja Jalanan','Finis balapan di bawah target waktu',u=>{const b=(u.gm||{}).rb;return b>0&&b<=fxCfg().race.t}],
  ['sl','Sultan Koin','Punya 100.000 koin Brohaven',u=>((u.gm||{}).c||0)>=1e5]];
@@ -661,7 +661,7 @@ function otMsg(c,m){const u=c.u,o=c.o;if(!o||!m||typeof m.t!=='string')return;co
 setInterval(()=>{const L=otClients();if(!L.length)return;const r2=v=>Math.round(v*100)/100;for(const c of L){const near=[];for(const x of L){if(x===c)continue;const d=Math.hypot(x.o.x-c.o.x,x.o.z-c.o.z);if(d<240)near.push([d,x])}near.sort((a,b)=>a[0]-b[0]);
   wsend(c,{t:'sn',n:L.length,p:near.slice(0,24).map(([d,x])=>[x.u.id,r2(x.o.x),r2(x.o.y),r2(x.o.z),r2(x.o.h),r2(x.o.p),r2(x.o.ro),r2(x.o.wr),r2(x.o.cr),r2(x.o.st),x.o.em,r2(x.o.emt),r2(x.o.sd)])})}},100);
 
-/* ===== UJIAN ASTRA ===== */
+/* ===== UJIAN ZENIXORA ===== */
 const EXB={};
 EXB.umum=`Ibu kota Jepang?|Tokyo|Kyoto|Osaka|Seoul
 Planet terbesar di tata surya?|Jupiter|Saturnus|Neptunus|Bumi
@@ -774,9 +774,9 @@ Angka "twelve"?|12|2|20|21
 He has two ___.|brothers|brother|brothery|broths
 "Where do you live?" menanyakan?|Tempat tinggal|Umur|Nama|Hobi
 "Quickly" termasuk jenis kata?|Adverb|Adjective|Noun|Verb`;
-EXB.astra=`Nama aplikasi AI ini?|Astra AI|Nova AI|Orion AI|Lumo AI
-Game sepeda dunia terbuka di Astra Play?|Ontel Rider|Brohaven|Kuis|Turnamen
-Menu tempat game di Astra disebut?|Astra Play|Astra Mart|Astra Care|Astra Bank
+EXB.astra=`Nama aplikasi AI ini?|Zenixora|Nova AI|Orion AI|Lumo AI
+Game sepeda dunia terbuka di Zenixora Play?|Ontel Rider|Brohaven|Kuis|Turnamen
+Menu tempat game di Zenixora disebut?|Zenixora Play|Zenixora Mart|Zenixora Care|Zenixora Bank
 Pusat pengaturan khusus pemilik aplikasi disebut?|Owner Hub|Game Hub|Chat Hub|Wallet Hub
 Ontel adalah sebutan untuk?|Sepeda|Mobil|Perahu|Pesawat
 Kotak Misteri berisi?|Hadiah acak|Soal ujian|Lagu|Wallpaper tetap
@@ -784,20 +784,20 @@ Fitur Tagihan QR digunakan untuk?|Pembayaran|Memutar musik|Mengobrol dengan AI|M
 Toko Kosmetik menjual?|Item tampilan|Obat|Makanan|Pulsa
 Tujuan fitur Kuis?|Menguji pengetahuan|Menghapus akun|Mengunduh musik|Merekam layar
 Pemain Ontel Rider mengumpulkan?|Koin|Tiket pesawat|Pulsa|Kartu SIM
-Hadiah dari ujian Astra berupa?|Poin dan saldo|Hanya stiker|Hanya pulsa|Tidak ada
+Hadiah dari ujian Zenixora berupa?|Poin dan saldo|Hanya stiker|Hanya pulsa|Tidak ada
 KKM singkatan dari?|Kriteria Ketuntasan Minimal|Kartu Kredit Mini|Kode Kunci Master|Kelas Khusus Matematika
 Untuk mengumpulkan jawaban ujian, pemain menekan tombol?|Kirim|Hapus|Keluar|Salin
 Sebelum bermain Ontel Rider di ponsel sebaiknya?|Memutar layar ke landscape|Mematikan layar|Menutup aplikasi|Mengosongkan saldo
-Siapa yang mengatur ujian di Astra?|Owner|Tamu|Pengguna anonim|Bot lain
+Siapa yang mengatur ujian di Zenixora?|Owner|Tamu|Pengguna anonim|Bot lain
 Waktu pada ujian berjalan secara?|Hitung mundur|Maju tanpa batas|Berhenti sendiri|Acak
 Jika waktu ujian habis, jawaban akan?|Terkirim otomatis|Dihapus|Diulang gratis|Disembunyikan
 Peringkat poin ditampilkan pada?|Papan peringkat|Galeri|Kamera|Kontak
-Lagu bawaan Astra dapat didengar lewat?|Menu Musik|Menu Kamera|Menu Kalkulator|Menu Peta
-Nilai di Astra dilaporkan dalam skala?|0 sampai 100|1 sampai 5|A sampai Z|0 sampai 10 saja
-Pengguna masuk ke Astra dengan cepat memakai akun?|Google|Fax|Telegram lama|Surat
-Saldo Astra dapat bertambah dari?|Hadiah ujian|Menghapus chat|Mematikan layar|Menutup tab
-Pemilik lagu di Astra bisa mendapat saldo dari?|Jumlah pendengar|Jumlah huruf judul|Warna sampul|Ukuran layar`;
-const EXLB={umum:'Pengetahuan Umum',ipa:'IPA',indo:'Bahasa Indonesia',ing:'Bahasa Inggris',astra:'Seputar Astra',mtk:'Matematika'};
+Lagu bawaan Zenixora dapat didengar lewat?|Menu Musik|Menu Kamera|Menu Kalkulator|Menu Peta
+Nilai di Zenixora dilaporkan dalam skala?|0 sampai 100|1 sampai 5|A sampai Z|0 sampai 10 saja
+Pengguna masuk ke Zenixora dengan cepat memakai akun?|Google|Fax|Telegram lama|Surat
+Saldo Zenixora dapat bertambah dari?|Hadiah ujian|Menghapus chat|Mematikan layar|Menutup tab
+Pemilik lagu di Zenixora bisa mendapat saldo dari?|Jumlah pendengar|Jumlah huruf judul|Warna sampul|Ukuran layar`;
+const EXLB={umum:'Pengetahuan Umum',ipa:'IPA',indo:'Bahasa Indonesia',ing:'Bahasa Inggris',astra:'Seputar Zenixora',mtk:'Matematika'};
 const EXP={};for(const k in EXB)EXP[k]=EXB[k].split('\n').map(l=>{const p=l.split('|');return{q:p[0],o:p.slice(1,5),a:0,bk:k}});
 const rint=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 function mtkGen(){const t=rint(0,7);let q,v;
@@ -814,7 +814,7 @@ function mtkGen(){const t=rint(0,7);let q,v;
 const GSC=[{m:90,g:'A',p:'Sangat Baik'},{m:80,g:'B',p:'Baik'},{m:70,g:'C',p:'Cukup'},{m:60,g:'D',p:'Kurang'},{m:0,g:'E',p:'Sangat Kurang'}];
 const EXD=()=>{let x=db.ex;if(!x){x=db.ex={on:1,mul:1,dcap:3000,gs:GSC,list:[],res:[],uc:{},seq:0};
   const sd=(id,t,d,cat,src,n,dur,pass,sal,pt,extra)=>x.list.push({id,t,d,cat,acc:'all',ids:[],on:1,bi:1,src,n,dur,pass,sal,pt,tr:0,cd:0,shuf:1,shufo:1,neg:0,rv:1,pw:'',st:0,en:0,pb:0,q:[],...extra});
-  sd('ex_astra','Ujian Penilaian Astra','Ujian resmi seputar Astra, pengetahuan umum, dan matematika dasar. Nilai tinggi = poin besar.','Resmi',['astra','umum','mtk'],50,60,70,400,1500,{pb:300});
+  sd('ex_astra','Ujian Penilaian Zenixora','Ujian resmi seputar Zenixora, pengetahuan umum, dan matematika dasar. Nilai tinggi = poin besar.','Resmi',['astra','umum','mtk'],50,60,70,400,1500,{pb:300});
   sd('ex_umum','Ujian Pengetahuan Umum','50 soal wawasan umum Indonesia dan dunia.','Umum',['umum'],40,45,70,250,900,{});
   sd('ex_ipa','Ujian IPA','Ilmu Pengetahuan Alam tingkat dasar.','Sekolah',['ipa'],30,35,70,200,800,{});
   sd('ex_indo','Ujian Bahasa Indonesia','Tata bahasa, majas, sastra, dan peribahasa.','Sekolah',['indo'],24,30,70,180,700,{});
@@ -893,7 +893,7 @@ function exAdmin(r,u,b){const x=EXD(),act=String(b.act||'get');
  if(act==='delres'){const ids=new Set((Array.isArray(b.ids)?b.ids:[b.id]).map(String));x.res=x.res.filter(i=>!ids.has(i.id));sv();alog(u,'ujian','hapus hasil '+ids.size)}
  if(act==='reset'){const t=db.users[String(b.uid)];if(t){const a=x.uc[t.id];if(a){if(b.eid)delete a[String(b.eid)];else delete x.uc[t.id]}sv();alog(u,'ujian','reset percobaan '+t.id)}}
  if(act==='pt'){const t=db.users[String(b.uid)];if(!t)return ER(r,404,'Pengguna tidak ada');t.pt=Math.max(0,(t.pt||0)+Math.max(-1e7,Math.min(1e7,Math.floor(+b.a)||0)));sv();alog(u,'ujian','poin '+b.a+' ke '+t.id)}
- if(act==='ann'){const e=x.list.find(i=>i.id===String(b.id));if(!e)return ER(r,404,'Ujian tidak ada');const lk=String(b.link||'').slice(0,300);say('📝 UJIAN PRIVAT: "'+e.t+'" dibuka. Token: '+e.pw+(e.dur?' | Durasi '+e.dur+' menit':'')+(lk?' | Link: '+lk:'')+'. Buka menu Ujian Astra lalu masukkan token, atau buka link/pindai QR.');alog(u,'ujian','umumkan '+e.t)}
+ if(act==='ann'){const e=x.list.find(i=>i.id===String(b.id));if(!e)return ER(r,404,'Ujian tidak ada');const lk=String(b.link||'').slice(0,300);say('📝 UJIAN PRIVAT: "'+e.t+'" dibuka. Token: '+e.pw+(e.dur?' | Durasi '+e.dur+' menit':'')+(lk?' | Link: '+lk:'')+'. Buka menu Ujian Zenixora lalu masukkan token, atau buka link/pindai QR.');alog(u,'ujian','umumkan '+e.t)}
  if(act==='full'){const e=x.list.find(i=>i.id===String(b.id));return J(r,200,{ok:1,e})}
  }catch(e){return ER(r,400,e.message)}
  const res=x.res,st={};for(const e of x.list)st[e.id]={n:0,s:0,p:0,hi:0,lo:101,gd:{}};
@@ -904,7 +904,7 @@ function exAdmin(r,u,b){const x=EXD(),act=String(b.act||'get');
  return J(r,200,{ok:1,on:!!x.on,mul:x.mul,dcap:x.dcap,gs:x.gs,total:res.length,exams:x.list.map(e=>({id:e.id,t:e.t,cat:e.cat,acc:e.acc,on:e.on,bi:e.bi,n:(e.n||0)+e.q.length,dur:e.dur,pass:e.pass,sal:e.sal,pt:e.pt,nq:e.q.length,src:e.src,st:st[e.id]})),
   res:lst,rapor:Object.values(rp).map(o=>({...o,avg:Math.round(o.s/o.k*10)/10})).sort((a,c)=>c.avg-a.avg).slice(0,300),banks:Object.keys(EXLB).map(k=>({k,n:k==='mtk'?'acak':(EXP[k]||[]).length,l:EXLB[k]}))})}
 
-/* ===== ASTRA BEAT (mesin: YouTube resmi, API Data v3 + pemutar IFrame) ===== */
+/* ===== ZENIXORA BEAT (mesin: YouTube resmi, API Data v3 + pemutar IFrame) ===== */
 const BTC=()=>{const c=db.mu||(db.mu={});if(c.on===undefined){c.on=1;c.key='';c.reg='ID';c.secs=[];c.pc={};c.ban=[];c.chips=['Relax','Feel good','Commute','Energi','Fokus','Pesta','Galau','Santai malam'];c.qd={d:'',n:0}}c.pc=c.pc||{};c.secs=c.secs||[];c.ban=c.ban||[];return c};
 const BTK=()=>BTC().key||process.env.YT_API_KEY||'AIzaSyAopThn9JecNSJ6RVax73hOxFJv3_Vwyu0';
 const btCache=new Map(),btRate={};
@@ -926,7 +926,7 @@ async function btPop(){let v=btGet('pop');if(v)return v;const j=await btApi('vid
 async function btMeta(id){let v=btGet('m:'+id);if(v)return v;const r=await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id),{signal:AbortSignal.timeout(8000)});if(!r.ok)throw new Error('Video tidak ditemukan atau tidak bisa disematkan');const j=await r.json();v=btTr({id,t:j.title,a:j.author_name});btPut('m:'+id,v,24*36e5);return v}
 const btUser=u=>{try{return u.btj?JSON.parse(u.btj):{}}catch{return{}}};
 const btTrk=a=>(Array.isArray(a)?a:[]).map(x=>x&&/^[\w-]{11}$/.test(String(x.id))?{id:String(x.id),t:String(x.t||'').slice(0,120),a:String(x.a||'').slice(0,80),d:Math.max(0,Math.min(86400,Math.floor(+x.d)||0))}:null).filter(Boolean);
-async function btRoute(r,u,S,m,b){const c=BTC(),sub=S[2];if(!c.on&&!isRoot(u))return ER(r,403,'Astra Beat sedang ditutup Owner');
+async function btRoute(r,u,S,m,b){const c=BTC(),sub=S[2];if(!c.on&&!isRoot(u))return ER(r,403,'Zenixora Beat sedang ditutup Owner');
  if(sub==='home'&&m==='GET'){let pop=[],err='';if(BTK()){try{pop=await btPop()}catch(e){err=e.message}}
   const top=Object.entries(c.pc).sort((a,b2)=>b2[1].n-a[1].n).slice(0,20).map(([id,o])=>({id,t:o.t,a:o.a,d:o.d||0}));
   return J(r,200,{on:!!c.on,key:!!BTK(),err,chips:c.chips,secs:c.secs.map(s=>({n:s.n,tr:s.tr})),pop,top})}
@@ -961,7 +961,7 @@ async function btAdmin(r,u,b){const c=BTC(),act=String(b.act||'get');
  const top=Object.entries(c.pc).sort((a,b2)=>b2[1].n-a[1].n).slice(0,30).map(([id,o])=>({id,t:o.t,a:o.a,n:o.n}));
  return J(r,200,{ok:1,on:!!c.on,hasKey:!!BTK(),k4:BTK().slice(-4),env:!c.key&&!!process.env.YT_API_KEY,reg:c.reg,chips:c.chips,ban:c.ban.join('\n'),secs:c.secs.map(s=>({n:s.n,k:s.tr.length,links:s.tr.map(t=>'https://youtu.be/'+t.id).join('\n')})),top,qd:c.qd,cat:{n:CATC().l.length,t:CATC().t,run:!!crawling,ca:c.ca!==0,sp:c.sp==null?5:c.sp,sd:(c.sd||[]).join('\n'),tot:BTSEED.length+(c.sd||[]).length,sq:CATC().sq||0},tot:Object.values(c.pc).reduce((a,o)=>a+o.n,0)})}
 
-/* ===== ASTRA MIX: katalog lagu + mesin rekomendasi selera & suasana ===== */
+/* ===== ZENIXORA MIX: katalog lagu + mesin rekomendasi selera & suasana ===== */
 const BTM={'Relax':['acoustic','akustik','chill','lofi','lo-fi','piano','santai','slow','calm','relax','ambient','cafe','jazz','tenang','soft'],'Feel good':['happy','bahagia','good','love','sunshine','dance','summer','feel','fun','cinta','pop','sayang','smile','yellow'],'Commute':['drive','road','journey','perjalanan','travel','car','mix','hits','top','trip','ride'],'Energi':['remix','dj','edm','rock','bass','workout','gym','power','fire','beat','trap','hype','breakbeat','metal','punk'],'Fokus':['instrumental','focus','study','belajar','lofi','lo-fi','piano','classical','ambient','concentration','deep'],'Pesta':['party','dance','club','dj','remix','edm','funkot','disco','breakbeat','goyang','koplo','dugem','tiktok'],'Galau':['galau','sad','sedih','patah','hati','broken','rindu','tangis','lonely','air mata','kehilangan','kangen','cry','pergi','luka','heart'],'Santai malam':['night','malam','slow','acoustic','rain','hujan','midnight','sleep','jazz','lofi','tenang','dream','moon','bulan']};
 const BTMN=Object.keys(BTM);
 const btMask=s=>{s=String(s).toLowerCase();let m=0;BTMN.forEach((k,i)=>{if(BTM[k].some(w=>s.includes(w)))m|=1<<i});return m};
@@ -1011,29 +1011,36 @@ function btMix(b){const p=btProf(b),h=Math.floor(+b.h);const hr=h>=0&&h<24?h:12;
 /* ===== OTAK ASTRA: jalur AI lewat server (Gemini/Groq/OpenRouter) + memori jangka panjang ===== */
 const AIC=()=>{const c=db.aic||(db.aic={});if(c.on===undefined){c.on=1;c.cap=500}c.pv=Array.isArray(c.pv)?c.pv:[];c.st=c.st||{};return c};
 const aiProv=()=>{const o=[];for(const p of AIC().pv)if(p&&p.on!==0&&p.key&&p.url)o.push(p);
- if(process.env.GROQ_API_KEY)o.push({n:'Groq (env)',url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY,model:process.env.GROQ_MODEL||'llama-3.3-70b-versatile'});
+ if(process.env.GROQ_API_KEY)for(const md of String(process.env.GROQ_MODELS||process.env.GROQ_MODEL||'llama-3.3-70b-versatile,llama-3.1-8b-instant').split(',').map(x=>x.trim()).filter(Boolean))o.push({n:'Groq:'+md,url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY,model:md});
  if(process.env.GEMINI_API_KEY)o.push({n:'Gemini (env)',url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL||'gemini-2.5-flash'});
  if(process.env.OPENROUTER_API_KEY)o.push({n:'OpenRouter (env)',url:'https://openrouter.ai/api/v1/chat/completions',key:process.env.OPENROUTER_API_KEY,model:process.env.OPENROUTER_MODEL||'meta-llama/llama-3.3-70b-instruct:free'});
  return o};
 const aiMsgs=a=>{if(!Array.isArray(a)||!a.length||a.length>80)return null;let n=0;const o=[];for(const m of a){if(!m||!['system','user','assistant'].includes(m.role))return null;let c=m.content;if(Array.isArray(c))c=c.map(x=>x&&x.type==='text'?x.text:'').join('\n');if(typeof c!=='string')return null;n+=c.length;o.push({role:m.role,content:c})}return n>6e5?null:o};
+const aiFit=(msgs,lim)=>{const cut=t=>t.length>7000?t.slice(0,3500)+'\n...\n'+t.slice(-3000):t,len=a=>a.reduce((n,m)=>n+m.content.length,0);const sm=msgs.filter(m=>m.role==='system').map(m=>({...m,content:m.content.slice(0,12000)}));let r=msgs.filter(m=>m.role!=='system').map((m,i,a)=>i===a.length-1?m:{...m,content:cut(m.content)});while(r.length>1&&len(sm)+len(r)>lim)r.shift();return[...sm,...r]};
 async function aiTry(p,msgs,fast,temp,stream){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),stream?9000:30000);
- try{const res=await fetch(p.url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+p.key},body:JSON.stringify({model:p.model||'gpt-4o-mini',stream:!!stream,temperature:temp,max_tokens:fast?1500:4096,messages:msgs}),signal:ctl.signal});
-  if(!res.ok){let t='';try{t=(await res.text()).slice(0,160)}catch{}throw new Error('HTTP '+res.status+' '+t)}
+ try{const res=await fetch(p.url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+p.key},body:JSON.stringify({model:p.model||'gpt-4o-mini',stream:!!stream,temperature:temp,max_tokens:fast?900:2500,messages:msgs}),signal:ctl.signal});
+  if(!res.ok){let t='';try{t=(await res.text()).slice(0,160)}catch{}const er=new Error('HTTP '+res.status+' '+t);er.code=res.status;er.ra=+res.headers.get('retry-after')||0;throw er}
   return{res,ctl,tm}}catch(e){clearTimeout(tm);throw e}}
 async function aiChat(r,u,b){const c=AIC();if(!c.on&&!isRoot(u))return ER(r,503,'Otak server sedang dimatikan Owner');
  const pv=aiProv();if(!pv.length)return ER(r,503,'Otak server belum diatur Owner');
  const msgs=aiMsgs(b.messages);if(!msgs)return ER(r,400,'Pesan tidak valid');
- const d=wibDay(),q=u.aiq&&u.aiq.d===d?u.aiq:(u.aiq={d,n:0});if(!isRoot(u)&&q.n>=c.cap)return ER(r,429,'Batas AI server hari ini habis ('+c.cap+' pesan). Astra memakai jalur cadangan.');
- const temp=Math.max(0,Math.min(1.5,+b.temperature||.7)),fast=!!b.fast,st=c.st;let last='';
- for(let i=0;i<pv.length;i++){const p=pv[i],k=p.n||('p'+i);
-  if(st[k]&&st[k].until>Date.now())continue;
-  try{const {res,ctl,tm}=await aiTry(p,msgs,fast,temp,true);clearTimeout(tm);q.n++;st[k]={ok:(st[k]&&st[k].ok||0)+1,until:0,err:(st[k]&&st[k].err)||0};
-   r.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','access-control-allow-origin':'*','x-accel-buffering':'no','x-ai-prov':encodeURIComponent(k)});
-   r.on('close',()=>{try{ctl.abort()}catch{}});
-   try{for await(const ch of res.body)if(!r.write(ch))await new Promise(rs=>r.once('drain',rs))}catch{}
-   return r.end()}
-  catch(e){last=String(e.message||e);const s=st[k]||(st[k]={ok:0,err:0,until:0});s.err++;s.le=last.slice(0,120);if(/HTTP (429|401|403|404)/.test(last))s.until=Date.now()+(/429/.test(last)?60e3:10*60e3);else if(/HTTP 5|abort|fetch failed/i.test(last))s.until=Date.now()+20e3}}
- return ER(r,502,'Semua jalur AI server gagal: '+last.slice(0,100))}
+ const d=wibDay(),q=u.aiq&&u.aiq.d===d?u.aiq:(u.aiq={d,n:0});if(!isRoot(u)&&q.n>=c.cap)return ER(r,429,'Batas AI server hari ini habis ('+c.cap+' pesan). Zenixora memakai jalur cadangan.');
+ const temp=Math.max(0,Math.min(1.5,+b.temperature||.7)),fast=!!b.fast,st=c.st;let last='';const fit=aiFit(msgs,22000),tried=[];
+ const order=pv.map((p,i)=>({p,k:p.n||('p'+i)}));let cand=order.filter(x=>!(st[x.k]&&st[x.k].until>Date.now()));
+ if(!cand.length)cand=[order.slice().sort((a,b)=>((st[a.k]&&st[a.k].until)||0)-((st[b.k]&&st[b.k].until)||0))[0]];
+ for(const {p,k} of cand){
+  for(let at=0;at<2;at++){
+   try{const {res,ctl,tm}=await aiTry(p,fit,fast,temp,true);clearTimeout(tm);q.n++;st[k]={ok:(st[k]&&st[k].ok||0)+1,until:0,err:(st[k]&&st[k].err)||0};
+    r.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-store','access-control-allow-origin':'*','x-accel-buffering':'no','x-ai-prov':encodeURIComponent(k)});
+    r.on('close',()=>{try{ctl.abort()}catch{}});
+    try{for await(const ch of res.body)if(!r.write(ch))await new Promise(rs=>r.once('drain',rs))}catch{}
+    return r.end()}
+   catch(e){last=String(e.message||e);const code=e.code||(/abort/i.test(last)?'timeout':'err');
+    if(e.code===429&&e.ra>0&&e.ra<=3&&at===0){await new Promise(rs=>setTimeout(rs,e.ra*1000+150));continue}
+    tried.push(k.replace(/^Groq:/,'Groq ')+'='+code);const s2=st[k]||(st[k]={ok:0,err:0,until:0});s2.err++;s2.le=last.slice(0,120);
+    if(code===429)s2.until=Date.now()+Math.min(60e3,((e.ra||20)*1000)+500);else if(code===401||code===403||code===404)s2.until=Date.now()+10*60e3;else if(code!==413)s2.until=Date.now()+20e3;
+    break}}}
+ return ER(r,502,'Semua jalur AI server gagal ['+tried.join(', ')+']')}
 const brnLoad=u=>{try{return u.brn?JSON.parse(u.brn):{}}catch{return{}}};
 const brnCl=(a,n)=>{const o=[],seen=new Set();for(const x of Array.isArray(a)?a:[]){const s=String(x==null?'':x).trim().slice(0,300);if(!s)continue;const k=s.toLowerCase();if(seen.has(k))continue;seen.add(k);o.push(s)}return o.slice(-n)};
 const BRN={facts:4000,traits:300,stories:2500,eps:2500};
@@ -1321,7 +1328,7 @@ function analyse(g,depth,time){const r=bot(g,{depth:depth||3,time:time||900,mult
 root.Chess={Game,sqName,sqOf,START,botMove,analyse,evalPos,LV,VAL,C2T,T2C,MATE};
 })(typeof self!=='undefined'?self:globalThis);
 
-/* ===== CATUR ASTRA (server) ===== */
+/* ===== CATUR ZENIXORA (server) ===== */
 const CHC=new Map(),CHQ=[],CHR=new Map(),CHCAT=['bl','bz','rp'];
 const chsOnl=id=>{for(const c of clients)if(c.r==='chs'&&c.u.id===id)return true;return false};
 const castC=(ids,o)=>{const t=JSON.stringify(o);clients.forEach(c=>{if((c.r==='chs'||(c.r==='zik'&&o.t==='zcx'))&&ids.includes(c.u.id))try{wsend(c,o)}catch{}})};
@@ -1395,7 +1402,7 @@ srv.on('upgrade',(q,sock)=>{
  try{sock.setNoDelay(true)}catch{}
  const rr=U.searchParams.get('r'),c={sock,u,r:rr};
  if(rr==='live'){c.host=U.searchParams.get('host')==='1'&&isRoot(u)&&!!live&&live.host===u.id;c.snap=U.searchParams.get('snap')==='1'}
- clients.add(c);if(c.r==='com'){if(!u.tos){u.tos=1;sv();say('👋 Selamat datang '+u.name+' di Komunitas ASTRA Live Chat!\n\n'+TOS)}wsend(c,{t:'tos',b:TOS})}
+ clients.add(c);if(c.r==='com'){if(!u.tos){u.tos=1;sv();say('👋 Selamat datang '+u.name+' di Komunitas ZENIXORA Live Chat!\n\n'+TOS)}wsend(c,{t:'tos',b:TOS})}
  if(c.r==='zik')zJoin(c);
  if(c.r==='live')liveJoin(c);
  if(c.r==='game')gmJoin(c);
@@ -1436,7 +1443,7 @@ function redeemCode(u,raw){
  if(VIPH.has(hv)){const o=db.vip[hv];if(o&&o!==u.id&&db.users[o])return[409,{e:'Kode ini sudah dipakai akun lain'}];
   if(!o||!db.users[o]){db.vip[hv]=u.id;credit(u,200000,'Redeem kode Owner')}
   if(u.adm!=='root')u.adm='vip';return done({kind:'owner',unlimited:1,adm:u.adm})}
- const sc=SCODES[hv];if(sc){if(db.used[hv])return[409,{e:'Kode redeem saldo Astra ini telah dipakai dan tidak bisa dipakai lagi.'}];db.used[hv]=u.id;credit(u,sc.a,'Redeem kode saldo');return done({kind:'saldo',amount:sc.a})}
+ const sc=SCODES[hv];if(sc){if(db.used[hv])return[409,{e:'Kode redeem saldo Zenixora ini telah dipakai dan tidak bisa dipakai lagi.'}];db.used[hv]=u.id;credit(u,sc.a,'Redeem kode saldo');return done({kind:'saldo',amount:sc.a})}
  const hp=sha('astra-v1|'+up),pid=CODES[hp];if(pid){if(db.used[hp])return[409,{e:'Kode ini sudah dipakai.'}];db.used[hp]=u.id;setPl(u,pid,(PTAB[pid]||{}).d||30,true);return done({kind:'plan',plan:pid,days:null})}
  const c=db.codes[nc(code)];if(!c)return[400,{e:'Kode tidak valid.'}];
  if(c.used)return[409,{e:'Kode ini sudah dipakai dan tidak bisa dipakai lagi.'}];
@@ -1539,7 +1546,7 @@ function h(q,r,b){
  if(c==='gm'){const cf=GMC();if(!cf.on&&!isRoot(u))return ER(r,403,'Brohaven sedang ditutup Owner');const g=gmOf(u),sub=S[2];
   if(sub==='world'&&m==='GET'){r.writeHead(200,{'content-type':'application/json','cache-control':'public,max-age=3600','access-control-allow-origin':'*'});return r.end(GWJ)}
   if(sub==='me'&&m==='GET')return J(r,200,{on:!!cf.on,gm:gmPub(u),pr:GPR,veh:GVEH,mul:cf.mul||1,top:gTop(cf),sal:bal(u),ev:fxEvI(),race:{pts:RACE_PTS,st:RACE_ST,cfg:fxCfg().race},mis:fxMis(u)});
-  if(sub==='top'&&m==='POST'){const L=gTop(cf),i=Math.floor(+b.i),p=L[i];if(!p)return ER(r,400,'Paket tidak ada');if(bal(u)<p[1])return ER(r,400,'Saldo Astra tidak cukup. Butuh Rp'+p[1].toLocaleString('id-ID')+', saldomu Rp'+bal(u).toLocaleString('id-ID'));if(g.c+p[0]>1e9)return ER(r,400,'Koin terlalu banyak');const ref='GM'+Date.now().toString(36).toUpperCase()+cr.randomBytes(2).toString('hex').toUpperCase();u.sal=bal(u)-p[1];addTx(u,-p[1],'Top up '+p[0]+' koin Brohaven',ref);g.c+=p[0];sv();return J(r,200,{ok:1,gm:gmPub(u),sal:u.sal,bal:u.sal,tx:u.stx,add:p[0],ref})}
+  if(sub==='top'&&m==='POST'){const L=gTop(cf),i=Math.floor(+b.i),p=L[i];if(!p)return ER(r,400,'Paket tidak ada');if(bal(u)<p[1])return ER(r,400,'Saldo Zenixora tidak cukup. Butuh Rp'+p[1].toLocaleString('id-ID')+', saldomu Rp'+bal(u).toLocaleString('id-ID'));if(g.c+p[0]>1e9)return ER(r,400,'Koin terlalu banyak');const ref='GM'+Date.now().toString(36).toUpperCase()+cr.randomBytes(2).toString('hex').toUpperCase();u.sal=bal(u)-p[1];addTx(u,-p[1],'Top up '+p[0]+' koin Brohaven',ref);g.c+=p[0];sv();return J(r,200,{ok:1,gm:gmPub(u),sal:u.sal,bal:u.sal,tx:u.stx,add:p[0],ref})}
   if(sub==='av'&&m==='POST'){const a=b.av||{},o={};for(const k in GMX){const v=Math.floor(+a[k]);if(!(v>=0&&v<GMX[k]))return ER(r,400,'Pilihan tidak valid');if(GPR[k]&&GPR[k][v]>0&&!g.own.includes(k+v))return ER(r,403,'Item belum kamu beli');o[k]=v}g.av=o;sv();gClients().forEach(x=>x.g.known.delete(u.id));return J(r,200,{ok:1,gm:gmPub(u)})}
   if(sub==='buy'&&m==='POST'){const k=String(b.k),v=b.v;let pr,key;if(k==='veh'){if(!GVEH[v])return ER(r,400,'Kendaraan tidak ada');if(g.veh.includes(v))return ER(r,400,'Sudah kamu miliki');pr=GVEH[v].p;key=v}
    else if(GPR[k]&&Number.isInteger(+v)&&GPR[k][+v]!=null){pr=GPR[k][+v];key=k+(+v);if(g.own.includes(key)||pr===0)return ER(r,400,'Item ini gratis atau sudah kamu miliki')}else return ER(r,400,'Item tidak valid');
@@ -1552,7 +1559,7 @@ function h(q,r,b){
   const i=dyDiff(cy.s,t),amt=cf.amts[i]||0,perfect=i===6&&[0,1,2,3,4,5].every(k=>cy.c.includes(dyAdd(cy.s,k)));
   if(amt>0){bal(u);u.sal=bal(u)+amt;addTx(u,amt,'Bonus login harian hari ke-'+(i+1),'DL'+Date.now().toString(36).toUpperCase())}
   cy.c.push(t);u.dyc={s:cy.s,c:cy.c};fxDy(u,t,true);u.dyl={d:t,st:cy.c.length};let pz='';
-  if(i===6&&cf.prize.on){if(!perfect)pz='Hadiah GO ASTRA Mini hanya untuk yang login 7 hari penuh tanpa bolong. Coba lagi di putaran berikutnya!';else if(isRoot(u))pz='Premium tidak berlaku untuk Owner (sudah unlimited)';else{const ms=dyMs(cf.prize),cur=planOf(u);if(cur==='free'||!PTAB[cur])u.pl={id:'go25',exp:Date.now()+ms};else{const ex=pexpOf(u);if(ex)u.pl.exp=ex+ms}pz='Selamat! Kamu dapat '+PTAB.go25.n+' selama '+cf.prize.val+' '+cf.prize.unit;alog(u,'bonus harian','hadiah '+PTAB.go25.n+' '+cf.prize.val+' '+cf.prize.unit)}}
+  if(i===6&&cf.prize.on){if(!perfect)pz='Hadiah GO ZENIXORA Mini hanya untuk yang login 7 hari penuh tanpa bolong. Coba lagi di putaran berikutnya!';else if(isRoot(u))pz='Premium tidak berlaku untuk Owner (sudah unlimited)';else{const ms=dyMs(cf.prize),cur=planOf(u);if(cur==='free'||!PTAB[cur])u.pl={id:'go25',exp:Date.now()+ms};else{const ex=pexpOf(u);if(ex)u.pl.exp=ex+ms}pz='Selamat! Kamu dapat '+PTAB.go25.n+' selama '+cf.prize.val+' '+cf.prize.unit;alog(u,'bonus harian','hadiah '+PTAB.go25.n+' '+cf.prize.val+' '+cf.prize.unit)}}
   sv();return J(r,200,{ok:1,add:amt,pz,bal:bal(u),tx:u.stx,pl:plInfo(u),...dyState(u)})}
  if(c==='spin'&&m==='GET')return J(r,200,{...spView(false),...spState(u),hist:spStat().log.slice(0,8)});
  if(c==='spin'&&S[2]==='go'&&m==='POST'){const cf=spCfg();if(!cf.on)return ER(r,403,'Event Spin sedang tidak aktif');const today=wibDay();
@@ -1585,7 +1592,7 @@ function h(q,r,b){
    const proto=orgU(q)?orgU(q).protocol.replace(':',''):String(q.headers['x-forwarded-proto']||'').split(',')[0]||(rpOf(q)==='localhost'||rpOf(q)==='127.0.0.1'?'http':'https');return J(r,200,{code:pretty,url:proto+'://'+hostOf(q)+'/#qr='+code,exp:now+mins*6e4,mins})}
   if(S[2]==='revoke'){let n=0;for(const h in db.qc)if(db.qc[h].id===u.id&&(!b.h||h.startsWith(String(b.h))))delete db.qc[h],n++;sv();return J(r,200,{ok:1,n})}}
  if(c==='2fa'&&m==='POST'){
-  if(S[2]==='setup'){if(u.t2&&u.t2.on)return ER(r,400,'2FA sudah aktif');const sec=b32e(cr.randomBytes(20));u.t2tmp=sec;sv();return J(r,200,{secret:sec.replace(/(.{4})/g,'$1 ').trim(),uri:'otpauth://totp/ASTRA%20AI:'+encodeURIComponent(u.email)+'?secret='+sec+'&issuer=ASTRA%20AI&digits=6&period=30'})}
+  if(S[2]==='setup'){if(u.t2&&u.t2.on)return ER(r,400,'2FA sudah aktif');const sec=b32e(cr.randomBytes(20));u.t2tmp=sec;sv();return J(r,200,{secret:sec.replace(/(.{4})/g,'$1 ').trim(),uri:'otpauth://totp/ASTRA%20AI:'+encodeURIComponent(u.email)+'?secret='+sec+'&issuer=ZENIXORA&digits=6&period=30'})}
   if(S[2]==='enable'){if(!u.t2tmp)return ER(r,400,'Mulai dari menu Aktifkan 2FA dulu');if(!t2chk(u,String(b.code||'').replace(/\s/g,''),u.t2tmp))return ER(r,401,'Kode salah, cek jam HP dan coba lagi');const codes=[];for(let i=0;i<8;i++){let s='';const rb=cr.randomBytes(10);for(let j=0;j<10;j++)s+=QA[rb[j]%QA.length];codes.push(s.slice(0,5)+'-'+s.slice(5))}
    u.t2={s:u.t2tmp,on:1,lc:Math.floor(Date.now()/3e4),bk:codes.map(x=>cr.createHash('sha256').update(x.replace('-','')).digest('hex'))};delete u.t2tmp;sv();return J(r,200,{ok:1,codes})}
   if(S[2]==='disable'){if(!(u.t2&&u.t2.on))return ER(r,400,'2FA belum aktif');if(ph(String(b.pass||''),u.salt)!==u.ph)return ER(r,403,'Password salah');const cd=String(b.code||'').replace(/\s/g,'');if(!(t2chk(u,cd)||t2bk(u,cd)))return ER(r,401,'Kode verifikasi salah');delete u.t2;sv();return J(r,200,{ok:1})}
@@ -1614,7 +1621,7 @@ function h(q,r,b){
   if(!isRoot(u))return ER(r,403,'Hanya Owner utama yang bisa mengelola live');
   if(a==='start'){
    if(live)return ER(r,409,'Sudah ada live yang berjalan');
-   const title=String(b.title||'').trim().slice(0,60)||'Live ASTRA';
+   const title=String(b.title||'').trim().slice(0,60)||'Live ZENIXORA';
    live={host:u.id,hn:u.name,title,t:Date.now(),kind:null,mime:'',init:null,cur:Buffer.alloc(0),head:null,jpg:null,ad:null,txt:[],fx:{theme:'neon',anim:'slide'},goal:null,pinc:null,lslow:0,lkn:0,gifts:0,top:{},peak:0,cm:true,mute:new Set(),cmt:[],lj:0,hostGone:Date.now(),snapOn:null};
    say('🔴 '+u.name+' sedang LIVE: "'+title+'". Ketuk tombol LIVE merah di atas layar atau tombol Tonton di bawah ini!');alog(u,'live mulai',title);
    return J(r,200,{ok:1,live:lpub()})}

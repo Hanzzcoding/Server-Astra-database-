@@ -1011,21 +1011,21 @@ function btMix(b){const p=btProf(b),h=Math.floor(+b.h);const hr=h>=0&&h<24?h:12;
 /* ===== OTAK ASTRA: jalur AI lewat server (Gemini/Groq/OpenRouter) + memori jangka panjang ===== */
 const AIC=()=>{const c=db.aic||(db.aic={});if(c.on===undefined){c.on=1;c.cap=500}c.pv=Array.isArray(c.pv)?c.pv:[];c.st=c.st||{};return c};
 const aiProv=()=>{const o=[];for(const p of AIC().pv)if(p&&p.on!==0&&p.key&&p.url)o.push(p);
- if(process.env.GROQ_API_KEY)for(const md of String(process.env.GROQ_MODELS||process.env.GROQ_MODEL||'llama-3.3-70b-versatile,llama-3.1-8b-instant').split(',').map(x=>x.trim()).filter(Boolean))o.push({n:'Groq:'+md,url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY,model:md});
- if(process.env.GEMINI_API_KEY)o.push({n:'Gemini (env)',url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:process.env.GEMINI_API_KEY,model:process.env.GEMINI_MODEL||'gemini-2.5-flash'});
+ if(process.env.GROQ_API_KEY)for(const md of String(process.env.GROQ_MODELS||process.env.GROQ_MODEL||'openai/gpt-oss-120b,openai/gpt-oss-20b').split(',').map(x=>x.trim()).filter(Boolean))o.push({n:'Groq:'+md,url:'https://api.groq.com/openai/v1/chat/completions',key:process.env.GROQ_API_KEY,model:md});
+ if(process.env.GEMINI_API_KEY)for(const md of String(process.env.GEMINI_MODELS||process.env.GEMINI_MODEL||'gemini-3.8-flash,gemini-3.5-flash-lite').split(',').map(x=>x.trim()).filter(Boolean))o.push({n:'Gemini:'+md,url:'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',key:process.env.GEMINI_API_KEY,model:md});
  if(process.env.OPENROUTER_API_KEY)o.push({n:'OpenRouter (env)',url:'https://openrouter.ai/api/v1/chat/completions',key:process.env.OPENROUTER_API_KEY,model:process.env.OPENROUTER_MODEL||'meta-llama/llama-3.3-70b-instruct:free'});
  return o};
 const aiMsgs=a=>{if(!Array.isArray(a)||!a.length||a.length>80)return null;let n=0;const o=[];for(const m of a){if(!m||!['system','user','assistant'].includes(m.role))return null;let c=m.content;if(Array.isArray(c))c=c.map(x=>x&&x.type==='text'?x.text:'').join('\n');if(typeof c!=='string')return null;n+=c.length;o.push({role:m.role,content:c})}return n>6e5?null:o};
 const aiFit=(msgs,lim)=>{const cut=t=>t.length>7000?t.slice(0,3500)+'\n...\n'+t.slice(-3000):t,len=a=>a.reduce((n,m)=>n+m.content.length,0);const sm=msgs.filter(m=>m.role==='system').map(m=>({...m,content:m.content.slice(0,12000)}));let r=msgs.filter(m=>m.role!=='system').map((m,i,a)=>i===a.length-1?m:{...m,content:cut(m.content)});while(r.length>1&&len(sm)+len(r)>lim)r.shift();return[...sm,...r]};
 async function aiTry(p,msgs,fast,temp,stream){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),stream?9000:30000);
- try{const res=await fetch(p.url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+p.key},body:JSON.stringify({model:p.model||'gpt-4o-mini',stream:!!stream,temperature:temp,max_tokens:fast?900:2500,messages:msgs}),signal:ctl.signal});
+ try{const res=await fetch(p.url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+p.key},body:JSON.stringify({model:p.model||'gpt-4o-mini',stream:!!stream,temperature:temp,max_tokens:fast?700:1500,...(/gpt-oss/.test(p.model||'')?{reasoning_effort:'low',include_reasoning:false}:{}),messages:msgs}),signal:ctl.signal});
   if(!res.ok){let t='';try{t=(await res.text()).slice(0,160)}catch{}const er=new Error('HTTP '+res.status+' '+t);er.code=res.status;er.ra=+res.headers.get('retry-after')||0;throw er}
   return{res,ctl,tm}}catch(e){clearTimeout(tm);throw e}}
 async function aiChat(r,u,b){const c=AIC();if(!c.on&&!isRoot(u))return ER(r,503,'Otak server sedang dimatikan Owner');
  const pv=aiProv();if(!pv.length)return ER(r,503,'Otak server belum diatur Owner');
  const msgs=aiMsgs(b.messages);if(!msgs)return ER(r,400,'Pesan tidak valid');
  const d=wibDay(),q=u.aiq&&u.aiq.d===d?u.aiq:(u.aiq={d,n:0});if(!isRoot(u)&&q.n>=c.cap)return ER(r,429,'Batas AI server hari ini habis ('+c.cap+' pesan). Zenixora memakai jalur cadangan.');
- const temp=Math.max(0,Math.min(1.5,+b.temperature||.7)),fast=!!b.fast,st=c.st;let last='';const fit=aiFit(msgs,22000),tried=[];
+ const temp=Math.max(0,Math.min(1.5,+b.temperature||.7)),fast=!!b.fast,st=c.st;let last='';const fit=aiFit(msgs,9000),tried=[];
  const order=pv.map((p,i)=>({p,k:p.n||('p'+i)}));let cand=order.filter(x=>!(st[x.k]&&st[x.k].until>Date.now()));
  if(!cand.length)cand=[order.slice().sort((a,b)=>((st[a.k]&&st[a.k].until)||0)-((st[b.k]&&st[b.k].until)||0))[0]];
  for(const {p,k} of cand){

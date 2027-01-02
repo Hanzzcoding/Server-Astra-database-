@@ -1018,15 +1018,16 @@ const aiProv=()=>{const o=[];for(const p of AIC().pv)if(p&&p.on!==0&&p.key&&p.ur
 const aiMsgs=a=>{if(!Array.isArray(a)||!a.length||a.length>80)return null;let n=0;const o=[];for(const m of a){if(!m||!['system','user','assistant'].includes(m.role))return null;let c=m.content;if(Array.isArray(c))c=c.map(x=>x&&x.type==='text'?x.text:'').join('\n');if(typeof c!=='string')return null;n+=c.length;o.push({role:m.role,content:c})}return n>6e5?null:o};
 const aiFit=(msgs,lim)=>{const cut=t=>t.length>7000?t.slice(0,3500)+'\n...\n'+t.slice(-3000):t,len=a=>a.reduce((n,m)=>n+m.content.length,0);const sm=msgs.filter(m=>m.role==='system').map(m=>({...m,content:m.content.slice(0,12000)}));let r=msgs.filter(m=>m.role!=='system').map((m,i,a)=>i===a.length-1?m:{...m,content:cut(m.content)});while(r.length>1&&len(sm)+len(r)>lim)r.shift();return[...sm,...r]};
 async function aiTry(p,msgs,fast,temp,stream){const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),stream?9000:30000);
- try{const res=await fetch(p.url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+p.key},body:JSON.stringify({model:p.model||'gpt-4o-mini',stream:!!stream,temperature:temp,max_tokens:fast?700:1500,...(/gpt-oss/.test(p.model||'')?{reasoning_effort:'low',include_reasoning:false}:{}),messages:msgs}),signal:ctl.signal});
+ try{const res=await fetch(p.url,{method:'POST',headers:{'content-type':'application/json',authorization:'Bearer '+p.key},body:JSON.stringify({model:p.model||'gpt-4o-mini',stream:!!stream,temperature:temp,max_tokens:fast==='long'?3500:fast==='max'?2200:fast==='small'?1000:fast?700:1500,...(/gpt-oss/.test(p.model||'')?{reasoning_effort:(fast==='max'||fast==='long')?'medium':'low',include_reasoning:false}:{}),messages:msgs}),signal:ctl.signal});
   if(!res.ok){let t='';try{t=(await res.text()).slice(0,160)}catch{}const er=new Error('HTTP '+res.status+' '+t);er.code=res.status;er.ra=+res.headers.get('retry-after')||0;throw er}
   return{res,ctl,tm}}catch(e){clearTimeout(tm);throw e}}
 async function aiChat(r,u,b){const c=AIC();if(!c.on&&!isRoot(u))return ER(r,503,'Otak server sedang dimatikan Owner');
  const pv=aiProv();if(!pv.length)return ER(r,503,'Otak server belum diatur Owner');
  const msgs=aiMsgs(b.messages);if(!msgs)return ER(r,400,'Pesan tidak valid');
  const d=wibDay(),q=u.aiq&&u.aiq.d===d?u.aiq:(u.aiq={d,n:0});if(!isRoot(u)&&q.n>=c.cap)return ER(r,429,'Batas AI server hari ini habis ('+c.cap+' pesan). Zenixora memakai jalur cadangan.');
- const temp=Math.max(0,Math.min(1.5,+b.temperature||.7)),fast=!!b.fast,st=c.st;let last='';const fit=aiFit(msgs,9000),tried=[];
+ const temp=Math.max(0,Math.min(1.5,+b.temperature||.7)),tier=(isAdm(u)?'max':['free','go25'].includes(planOf(u))?'small':planOf(u)==='go50'||planOf(u)==='go75'||planOf(u)==='go150'?'big':'max'),fast=b.long?'long':b.fast?true:tier==='max'?'max':tier==='small'?'small':false,st=c.st;let last='';const fit=aiFit(msgs,9000),tried=[];
  const order=pv.map((p,i)=>({p,k:p.n||('p'+i)}));let cand=order.filter(x=>!(st[x.k]&&st[x.k].until>Date.now()));
+ {const pref=tier==='small'?/(^|\D)20b|lite/i:/120b|3\.8/i;cand.sort((a,b2)=>(pref.test(b2.k)?1:0)-(pref.test(a.k)?1:0))}
  if(!cand.length)cand=[order.slice().sort((a,b)=>((st[a.k]&&st[a.k].until)||0)-((st[b.k]&&st[b.k].until)||0))[0]];
  for(const {p,k} of cand){
   for(let at=0;at<2;at++){

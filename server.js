@@ -1451,6 +1451,24 @@ function redeemCode(u,raw){
  c.used={u:u.id,t:n};
  if(c.t==='saldo'){credit(u,c.a,'Redeem kode saldo');return done({kind:'saldo',amount:c.a})}
  setPl(u,c.plan,c.days==null?((PTAB[c.plan]||{}).d||30):c.days,true);return done({kind:'plan',plan:c.plan,days:c.days})}
+/* ===== TTS EasyVoice (kunci hanya dari env EASYVOICE_API_KEY) ===== */
+const ttsHit={};
+async function ttsRoute(r,u,b){
+ const key=process.env.EASYVOICE_API_KEY;if(!key)return ER(r,503,'Suara server belum diatur (EASYVOICE_API_KEY)');
+ if(typeof fetch!=='function')return ER(r,503,'Versi Node server terlalu lama untuk TTS');
+ const n=Date.now(),a=(ttsHit[u.id]||[]).filter(t=>n-t<6e4);if(a.length>=12)return ER(r,429,'Terlalu banyak permintaan suara, tunggu sebentar');a.push(n);ttsHit[u.id]=a;
+ const text=String(b.text||'').replace(/\s+/g,' ').trim().slice(0,+process.env.TTS_MAX_CHARS||700);if(!text)return ER(r,400,'Teks kosong');
+ const fem=/^(f|female|cewek|perempuan|wanita)/i.test(String(b.gender||'')),
+  want=fem?(process.env.EASYVOICE_VOICE_F||'id_f1'):(process.env.EASYVOICE_VOICE_M||'id_m1'),
+  alt=fem?(process.env.EASYVOICE_FALLBACK_F||'af_heart'):(process.env.EASYVOICE_FALLBACK_M||'am_adam'),
+  url=process.env.EASYVOICE_URL||'https://easyvoice.ae/api/v1/audio/speech';
+ const call=async v=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);try{return await fetch(url,{method:'POST',headers:{'Authorization':'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model:'kokoro-82m',input:text,voice:v,response_format:'mp3'}),signal:c.signal})}finally{clearTimeout(t)}};
+ try{let v=want,x=await call(v);
+  if(!x.ok&&[400,403,404,422].includes(x.status)&&alt&&alt!==want){v=alt;x=await call(v)}
+  if(!x.ok){const e=await x.text().catch(()=>'');console.error('tts',x.status,e.slice(0,200));return ER(r,x.status===429?429:502,x.status===429?'Batas suara EasyVoice tercapai':'Layanan suara menolak permintaan ('+x.status+')')}
+  const buf=Buffer.from(await x.arrayBuffer());
+  r.writeHead(200,{'content-type':'audio/mpeg','content-length':buf.length,'cache-control':'no-store','x-voice':v,'access-control-allow-origin':'*','access-control-expose-headers':'x-voice'});r.end(buf)
+ }catch(e){console.error('tts',e.message);return ER(r,502,'Layanan suara tidak terjangkau')}}
 function h(q,r,b){
  const[p,qs]=q.url.split('?'),P=new URLSearchParams(qs||''),S=p.split('/').filter(Boolean),c=S[1],m=q.method;
  if(S[0]!=='api')return ER(r,404,'Tidak ditemukan');
@@ -1535,6 +1553,7 @@ function h(q,r,b){
   if(S[2]==='lb'&&m==='GET'){const k=['streak','coin','race'].includes(S[3])?S[3]:'streak',arr=fxLb(k),wk=fxWk(),i=arr.findIndex(x=>x.id===u.id);return J(r,200,{k,top:arr.slice(0,10).map(x=>({n:x.n,v:x.v,t:x.t,me:x.id===u.id})),me:i>=0?{rank:i+1,v:arr[i].v}:null,wk})}
   return ER(r,404,'Tidak ditemukan')}
  if(c==='ex')return exRoute(r,u,S,m,b);
+ if(c==='tts'&&m==='POST')return ttsRoute(r,u,b).catch(e=>ER(r,500,'Gagal'));
  if(c==='ai')return aiRoute(r,u,S,m,b).catch(e=>ER(r,500,e.message||'Gagal'));
  if(c==='bt')return btRoute(r,u,S,m,b).catch(e=>ER(r,500,e.message||'Gagal'));
  if(c==='ont')return otRoute(r,u,S,m,b);
